@@ -1,0 +1,5 @@
+# agentregistry 0.5.0 (chart oci://ghcr.io/agentregistry-dev/agentregistry/charts/agentregistry; also attached to the GitHub release).
+# Bundled Postgres is dev/eval only: fine for the spike, replace with type: external for staging.
+database:
+  postgres:
+    type: bundled

@@ -1,0 +1,6 @@
+# SPIRE via spiffe/helm-charts-hardened: spire-crds 0.6.1, then spire 0.31.1 (SPIRE 1.16.0).
+# Trust domain is a placeholder for the spike. strictMode stays at its default (off) for kind only.
+global:
+  spire:
+    clusterName: platform-all-the-things
+    trustDomain: platform.example
