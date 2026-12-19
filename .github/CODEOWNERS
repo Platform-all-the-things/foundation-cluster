@@ -1,3 +1,2 @@
-# Code ownership for foundation-cluster (plan D7: team topology).
-# This whole repo is foundation-profile infrastructure, owned by platform-foundation.
+# Default owners: the foundation team reviews every change.
 * @Platform-all-the-things/platform-foundation
