@@ -1,0 +1,12 @@
+# Local install target 1 (plan D14): single-node kind cluster for the Apple-silicon (arm64)
+# or amd64 second machine. kind builds its own CSI-less local-path storage automatically;
+# the "local" cloud adapter's storage class just names it (rancher.io/local-path).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: platform-all-the-things
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 80
+        hostPort: 8080
+        protocol: TCP

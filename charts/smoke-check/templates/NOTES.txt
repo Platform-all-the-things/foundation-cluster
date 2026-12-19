@@ -1,0 +1,6 @@
+smoke-check {{ .Chart.Version }} on {{ .Values.global.cloud.provider }} ({{ .Values.global.environment }}).
+
+Check it:
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "platform-service.fullname" . }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "platform-service.fullname" . }} 8080:{{ .Values.service.port }}
+  curl -fsS http://127.0.0.1:8080/ >/dev/null && echo ok
