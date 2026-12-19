@@ -1,0 +1,1 @@
+cloud-adapter for {{ .Values.global.cloud.provider }}: storage class {{ .Values.storageClass.name }}, {{ len .Values.namespaces }} platform namespaces (Pod Security {{ .Values.podSecurity.level }}).

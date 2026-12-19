@@ -1,0 +1,19 @@
+{{- $root := . -}}
+{{- range .Values.namespaces }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .name }}
+  labels:
+    {{- include "cloud-adapter.baseLabels" $root | nindent 4 }}
+    org.profile: {{ splitList "-" .name | first }}
+    org.owner: {{ required "each namespace needs an owner team" .owner }}
+    org.repo: {{ .name }}
+    pod-security.kubernetes.io/enforce: {{ $root.Values.podSecurity.level }}
+    pod-security.kubernetes.io/enforce-version: {{ $root.Values.podSecurity.version }}
+    pod-security.kubernetes.io/warn: {{ $root.Values.podSecurity.level }}
+    pod-security.kubernetes.io/audit: {{ $root.Values.podSecurity.level }}
+  annotations:
+    helm.sh/resource-policy: keep
+{{- end }}

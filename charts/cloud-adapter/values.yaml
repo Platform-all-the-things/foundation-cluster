@@ -1,0 +1,33 @@
+global:
+  cloud:
+    provider: ""
+    region: ""
+    storage:
+      provisioner: ""
+      parameters: {}
+      allowVolumeExpansion: false
+    installable: true
+  environment: local
+  org:
+    profile: foundation
+    owner: platform-foundation
+    repo: foundation-cluster
+
+storageClass:
+  create: true
+  name: platform-standard
+  default: false          # leave the cloud's own default in place
+  reclaimPolicy: Delete
+
+# Namespaces follow <profile>-<subject> (plan 2.2). Pod Security "restricted" is enforced.
+namespaces:
+  - name: foundation-smoke
+    owner: platform-foundation
+  - name: release-app-triage
+    owner: backend
+  - name: release-platform-gateway
+    owner: platform-foundation
+
+podSecurity:
+  level: restricted
+  version: latest

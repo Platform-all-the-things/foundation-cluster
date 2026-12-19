@@ -1,0 +1,12 @@
+apiVersion: v2
+name: cloud-adapter
+description: Cluster-level resources that differ per cloud (storage class, platform namespaces with Pod Security labels, a cloud-facts ConfigMap). Install once per cluster with -f adapters/<provider>/values.yaml.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/Platform-all-the-things/foundation-cluster
+sources:
+  - https://github.com/Platform-all-the-things/foundation-cluster
+annotations:
+  org.profile: foundation
+  org.owner: platform-foundation

@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-cloud-facts
+  labels:
+    {{- include "cloud-adapter.labels" . | nindent 4 }}
+data:
+  provider: {{ .Values.global.cloud.provider | quote }}
+  region: {{ .Values.global.cloud.region | default "" | quote }}
+  storageClass: {{ .Values.storageClass.name | quote }}
+  installable: {{ .Values.global.cloud.installable | quote }}
