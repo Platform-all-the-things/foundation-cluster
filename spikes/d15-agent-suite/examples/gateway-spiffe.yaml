@@ -1,0 +1,31 @@
+# SPIFFE-aware gateway (source verified in agentgateway v1.8.1: AgentgatewayParameters.spec.spiffe,
+# listener option agentgateway.dev/tls-certificate-source=SPIFFE). NOT yet run on a cluster.
+# Needs SPIRE (spire-agent + SPIFFE CSI driver) in the cluster, and a ClusterSPIFFEID selecting the gateway pods.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata:
+  name: spiffe
+  namespace: agents
+spec:
+  spiffe: {}            # socket from the SPIFFE CSI driver, default settings; controller mounts it into the proxy pod
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: agents-gw
+  namespace: agents
+spec:
+  gatewayClassName: agentgateway
+  infrastructure:
+    parametersRef:
+      group: agentgateway.dev
+      kind: AgentgatewayParameters
+      name: spiffe
+  listeners:
+    - name: mcp
+      port: 443
+      protocol: HTTPS
+      tls:
+        mode: Terminate
+        options:
+          agentgateway.dev/tls-certificate-source: SPIFFE

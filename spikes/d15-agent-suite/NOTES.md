@@ -37,8 +37,49 @@ The three kagent harness images the chart pins by digest match the 1.1.0 tags. T
 - **F5 Substrate prerequisites.** Kubernetes 1.36+ with `PodCertificateRequest` and `ClusterTrustBundle` (beta gates on 1.36), kernel 6.7+ on worker nodes, gVisor or Cloud Hypervisor. kind v0.33.0 is installed here; `kind/kind-config.yaml` pins no node image, so a 1.36+ node image and the feature gates would be needed. Whether the Docker VM kernel on the Apple-silicon machine is 6.7+ is unchecked.
 - **F6 SPIRE chart lags the release.** SPIRE 1.16.1 is out (2026-12-14); the hardened chart still ships 1.16.0. Pin the chart, not the app.
 - **F7 Gateway API.** agentgateway 1.8.1 builds against v1.7.0; CRDs v1.7.1 (standard) should be compatible. Not run.
-- **F8 Identity path to confirm in the run.** The gateway can match the caller's SPIFFE ID (`source.spiffeId`, from the mTLS client certificate). Getting SPIRE-issued SVIDs onto kagent agent pods and into the gateway listener's trust bundle is not shown in any upstream doc found; this is the main open integration risk for D15's identity rule.
+- **F8 Identity path to confirm in the run.** The gateway can match the caller's SPIFFE ID (`source.spiffeId`, from the mTLS client certificate). Getting SPIRE-issued SVIDs onto kagent agent pods and into the gateway listener's trust bundle is not shown in any upstream doc found; this is the main open integration risk for D15's identity rule. Researched in the section "SPIFFE identity path" below.
 - **F9 Footprint unmeasured.** Combined memory and CPU of all pieces on a small node is unknown; measure in the kind run.
+
+## SPIFFE identity path (follow-up research, upstream docs and source only)
+
+Sources: agentgateway v1.8.1 (`examples/traffic-spiffe`, `crates/.../control/spiffe.rs`, `schema/cel.md`, controller types and CRDs), kagent 1.1.0 CRDs, Agent Substrate v1.1.0 docs, spiffe-csi v0.4.0 and spiffe-helper v0.12.4 READMEs. Nothing was run.
+
+### What is confirmed
+
+- **Gateway side is native.** agentgateway reads its own X.509-SVID and trust bundle from the SPIFFE Workload API and rotates them. In Kubernetes: `AgentgatewayParameters.spec.spiffe` (empty `{}` means the socket comes from the SPIFFE CSI driver; `csi` or `hostPath` sources are also possible) and the Gateway listener option `agentgateway.dev/tls-certificate-source: SPIFFE`. The controller mounts the socket into the proxy pod. `examples/gateway-spiffe.yaml` validates against the Gateway API and agentgateway CRDs.
+- **How `source.spiffeId` is populated.** It is the first `spiffe://` URI SAN of the downstream client certificate, taken after the TLS handshake in which the gateway verifies the chain against the SPIFFE trust bundle (its own trust domain only; federation is not supported). It works for any SPIFFE ID, unlike `source.identity`, which only parses the Istio form `spiffe://td/ns/<ns>/sa/<sa>`. So the CEL grant in `examples/mcp-tool-grant.yaml` is only as good as the caller presenting an SVID.
+- **Upstream mTLS to tools is also native**: `AgentgatewayPolicy.backend.tls.certificateSource: SPIFFE`, with `verifySubjectAltNames` to pin the tool server's SPIFFE ID.
+- **SPIRE chart already ships the parts for registration**: spire-server, spire-agent, spiffe-csi-driver, spire-controller-manager (`ClusterSPIFFEID` resources) and the OIDC discovery provider (JWKS for JWT-SVIDs).
+
+### The caller side is the gap
+
+kagent 1.1.0 cannot present an SVID on its own, going by the CRDs:
+- `RemoteMCPServer.spec.tls` has only `disableVerify`: no client certificate, no CA, no Workload API.
+- `Agent` (v1alpha3) has `template`, `harnessRef`, `egressPolicyRefs`, `workspace`: no volumes, volume mounts, pod template or ServiceAccount field. The SPIFFE CSI volume cannot be added to agent pods through the CRD.
+- Available per-call credentials: `headersFrom` (static header from a Secret), `tokenPassthrough`, and `actorJwt` (Substrate only).
+
+### Options
+
+| # | Option | Identity the gateway sees | Changes needed | Verdict |
+|---|---|---|---|---|
+| A | Gateway SPIFFE-native, caller identity from the **Substrate actor JWT** (Substrate mints it and its egress gateway injects it; verified by the issuer's OIDC discovery document; `sub` starts `actor/`) | `jwt.sub`, not a SPIFFE ID | `AgentgatewayPolicy` `jwtAuthentication` pointing at the Substrate IdP; grants written on `jwt.sub` | Works with no pod changes, but needs Substrate (optional in D15), so it cannot be the happy path |
+| B | Sidecar or node mesh that gives every pod an SVID and does mTLS for it (for example Istio ambient; agentgateway can speak HBONE and parses `source.identity`) | `source.identity` (Istio form) | Add a mesh; it brings its own CA unless wired to SPIRE | Meets "each agent gets a SPIFFE identity" with no kagent change, at the cost of a large extra component on small nodes |
+| C | SPIRE JWT-SVID fetched by `spiffe-helper` into a Secret, referenced from `RemoteMCPServer.headersFrom`; gateway validates with `jwtAuthentication` against the SPIRE OIDC provider JWKS | `jwt.sub` equals the SPIFFE ID | A per-agent spiffe-helper job and Secret refresh (JWT-SVIDs are short-lived and `headersFrom` is static) | Fragile: rotation is not handled by kagent |
+| D | Ask kagent upstream to add volumes or a pod template to Agent, and client-cert or Workload API support to `RemoteMCPServer.tls` | `source.spiffeId` | Upstream change | Cleanest end state, not available today |
+| E | Envoy SDS or spiffe-helper **inside agentgateway** | n/a | none | Not needed: agentgateway talks to the Workload API directly; SDS is for Envoy. spiffe-helper is for apps that cannot use the Workload API |
+
+### Recommended path
+
+1. **Now (phase 4 spike run):** build the gateway half exactly as upstream shows (SPIRE plus CSI driver, `ClusterSPIFFEID` for the gateway, `AgentgatewayParameters.spiffe`, SPIFFE listener, SPIFFE backend TLS to tools). Test the tool-grant denial with a plain SPIFFE client such as a test pod that has a CSI volume and calls the gateway, to prove `source.spiffeId` matching without kagent in the loop.
+2. **For the agent-to-gateway hop, take option A where Substrate runs and option B where it does not**, and keep the grant in the `ToolGrant` contract as an identity string so the gateway policy is generated from it whichever credential carries it. Raise option D upstream.
+3. Treat the D15 rule "each agent gets a SPIFFE identity" as **not yet satisfiable end to end with kagent alone**; say so in the plan.
+
+### Gaps and unknowns
+
+- No upstream doc shows kagent agents using SPIRE; nothing here was tested.
+- A Gateway API listener that requires a client certificate: the CRD fields shown only set the server certificate source. The standalone example says the listener accepts clients that present a valid certificate, but whether the Kubernetes listener makes client certificates mandatory, or merely optional (so unauthenticated callers still reach CEL with an empty `source.spiffeId`), is not confirmed. Write grants as allow-lists so an empty ID is denied.
+- spiffe-csi is marked "pre-production" in its README. spiffe-helper v0.12.4 and spiffe-csi v0.4.0 are the latest releases.
+- The SPIRE hardened chart bundles the CSI driver and controller manager, so no extra install, but `ClusterSPIFFEID` objects for gateway and test pods are ours to write.
 
 ## Fallbacks per the gate rule
 
@@ -53,4 +94,4 @@ Nothing failed outright, so no box falls back yet. Boxes at risk: registry (D11 
 
 ## Files
 
-`versions.yaml` pins. `values/` per-piece values. `examples/mcp-tool-grant.yaml` gate 2 example. `scripts/render.sh` re-renders every chart. `scripts/verify-arch.sh` and `scripts/images.txt` re-check image architectures. `scripts/validate-crd.py` offline CRD validation. `results/` outputs of the above.
+`versions.yaml` pins. `values/` per-piece values. `examples/mcp-tool-grant.yaml` gate 2 example. `examples/gateway-spiffe.yaml` SPIFFE gateway example. `scripts/render.sh` re-renders every chart. `scripts/verify-arch.sh` and `scripts/images.txt` re-check image architectures. `scripts/validate-crd.py` offline CRD validation. `results/` outputs of the above.

@@ -1,2 +1,4 @@
 OK   AgentgatewayBackend/demo-tools
 OK   AgentgatewayPolicy/demo-tools-grants
+OK   AgentgatewayParameters/spiffe
+OK   Gateway/agents-gw
