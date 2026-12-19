@@ -28,9 +28,8 @@ jobs:
           version: v4.3.3
       - name: Install kind (arm64)
         run: |
-          curl -fsSLo kind https://kind.sigs.k8s.io/dl/v0.30.0/kind-linux-arm64
-          sudo install -m 0755 kind /usr/local/bin/kind
-          rm kind
+          curl -fsSLo "$RUNNER_TEMP/kind-bin" https://kind.sigs.k8s.io/dl/v0.30.0/kind-linux-arm64
+          sudo install -m 0755 "$RUNNER_TEMP/kind-bin" /usr/local/bin/kind
       - name: Create kind cluster
         run: kind create cluster --name chart-ci-arm64 --config kind/kind-config.yaml --wait 120s
       - name: Confirm arm64 node
