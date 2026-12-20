@@ -20,7 +20,7 @@ ok "SPIRE charts downloaded, sha256 verified (spire 0.31.1, crds 0.6.1)"
 
 helm upgrade --install spire-crds "$T/spire-crds.tgz" -n spire-mgmt --create-namespace >/dev/null
 helm upgrade --install spire "$T/spire.tgz" -n spire-mgmt \
-  --set global.spire.trustDomain=$TD --set global.spire.clusterName=kind --set global.spire.recommendations.enabled=false \
+  --set global.spire.trustDomain=$TD --set global.spire.clusterName=kind --set global.spire.recommendations.enabled=false --set spiffe-oidc-discovery-provider.tls.spire.enabled=false \
   --set spire-server.controllerManager.identities.clusterSPIFFEIDs.default.enabled=false --set spire-server.controllerManager.watchClassless=true \
   --wait --timeout 8m >/dev/null || die "SPIRE did not install"
 kubectl -n spire-mgmt rollout status statefulset/spire-server --timeout=180s >/dev/null || die "spire-server not ready"
@@ -94,13 +94,10 @@ ok "registration entries exist for the selected workloads and the trust bundle i
 
 # ---- Row 25b: RFC 8693 token exchange from a JWT-SVID -------------------------------------------------------------
 echo "==> token exchange"
-JWKS="$(kubectl -n spire-mgmt exec spire-server-0 -c spire-server -- /opt/spire/bin/spire-server bundle show -format spiffe)"
-echo "$JWKS" | grep -q '"keys"' || die "no JWKS from the trust bundle"
 printf '{"trustDomain":"%s","audience":"sts","ttlSeconds":300,"grants":{"%s":{"erp-mcp":["read"]}}}' "$TD" "$ID_A" >"$T/policy.json"
-printf '%s' "$JWKS" >"$T/jwks.json"
 kubectl create ns release-sts >/dev/null
-kubectl -n release-sts create configmap sts-code --from-file=sts.mjs=tools/sts/sts.mjs --from-file=server.mjs=tools/sts/server.mjs >/dev/null
-kubectl -n release-sts create configmap sts-config --from-file=policy.json="$T/policy.json" --from-file=jwks.json="$T/jwks.json" >/dev/null
+kubectl -n release-sts create configmap sts-code --from-file=sts.mjs=tools/sts/sts.mjs --from-file=server.mjs=tools/sts/server.mjs --from-file=jwks.mjs=tools/sts/jwks.mjs >/dev/null
+kubectl -n release-sts create configmap sts-config --from-file=policy.json="$T/policy.json" >/dev/null
 kubectl -n release-sts create secret generic sts-signing --from-literal=signing-key="$(head -c 48 /dev/urandom | base64 | tr -d '\n')" >/dev/null
 kubectl apply -f - >/dev/null <<'YAML'
 apiVersion: apps/v1
@@ -116,6 +113,8 @@ spec:
         - name: sts
           image: node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
           command: ["node", "/app/server.mjs"]
+          env:
+            - {name: STS_JWKS_URL, value: "http://spire-spiffe-oidc-discovery-provider.spire-mgmt.svc.cluster.local/keys"}
           readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 2}
           volumeMounts:
             - {name: code, mountPath: /app}
@@ -162,4 +161,11 @@ kubectl -n release-sts logs deploy/sts | grep -q '"outcome":"issued"' || die "no
 kubectl -n release-sts logs deploy/sts | grep -q '"outcome":"refused"' || die "no audit line for refusals"
 kubectl -n release-sts logs deploy/sts | grep -q "eyJ" && die "a token was written to the log"
 ok "every exchange is audited and no token appears in the log"
+# Keys came from the SPIRE OIDC discovery provider, not from a copied file: the service must have fetched them, and refuse when it cannot.
+kubectl -n release-sts exec deploy/sts -- node -e 'fetch(process.env.STS_JWKS_URL).then(r=>r.json()).then(j=>{if(!j.keys||!j.keys.length)process.exit(1)})' || die "the OIDC provider did not serve keys to the service"
+ok "trust keys are served by the SPIRE OIDC discovery provider and used by the exchange service (no copied file)"
+kubectl -n spire-mgmt scale deploy/spire-spiffe-oidc-discovery-provider --replicas=0 >/dev/null
+kubectl -n spire-mgmt wait --for=delete pod -l app.kubernetes.io/name=spiffe-oidc-discovery-provider --timeout=90s >/dev/null || true
+code="$(exchange "$TOK_A" erp-mcp)"; [ "$code" = 200 ] || die "cached keys should keep the exchange working while the provider is briefly down ($code)"
+ok "provider briefly down: cached keys keep the exchange working"
 echo "spiffe-kind test: ok"
