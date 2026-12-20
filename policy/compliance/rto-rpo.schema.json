@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://platform-all-the-things.invalid/schemas/compliance/rto-rpo.schema.json",
+  "title": "Compliance Profile Availability Targets (RTO / RPO)",
+  "description": "Standalone schema extension defining per-tier Recovery Time Objective (RTO) and Recovery Point Objective (RPO) targets for the compliance profile.",
+  "type": "object",
+  "required": ["schemaVersion", "availabilityTargets"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "availabilityTargets": {
+      "type": "object",
+      "required": ["tiers"],
+      "additionalProperties": false,
+      "properties": {
+        "tiers": {
+          "type": "object",
+          "required": ["local", "dev", "staging", "production"],
+          "additionalProperties": false,
+          "properties": {
+            "local": { "$ref": "#/$defs/tierTarget" },
+            "dev": { "$ref": "#/$defs/tierTarget" },
+            "staging": { "$ref": "#/$defs/tierTarget" },
+            "production": { "$ref": "#/$defs/tierTarget" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "tierTarget": {
+      "type": "object",
+      "required": ["rtoSeconds", "rpoSeconds", "drillEvidenceRequired"],
+      "additionalProperties": false,
+      "properties": {
+        "rtoSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Maximum allowed Recovery Time Objective in seconds."
+        },
+        "rpoSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Maximum allowed Recovery Point Objective in seconds."
+        },
+        "backupFrequencySeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Optional target interval between base backups or WAL archive flushes."
+        },
+        "drillEvidenceRequired": {
+          "type": "boolean",
+          "description": "Whether automated restore drill evidence is required for promotion."
+        }
+      }
+    }
+  }
+}
