@@ -19,6 +19,7 @@
     "us-east-1": { "provider": "aws", "jurisdiction": "US" },
     "us-west-2": { "provider": "aws", "jurisdiction": "US" },
     "asia-southeast1": { "provider": "gcp", "jurisdiction": "SG" },
+    "asia-southeast2": { "provider": "gcp", "jurisdiction": "ID" },
     "europe-west1": { "provider": "gcp", "jurisdiction": "EU" },
     "europe-west3": { "provider": "gcp", "jurisdiction": "EU" },
     "europe-west4": { "provider": "gcp", "jurisdiction": "EU" },

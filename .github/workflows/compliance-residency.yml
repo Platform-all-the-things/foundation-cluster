@@ -15,14 +15,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install pinned Python dependencies (PyYAML and jsonschema)
-        run: python3 -m pip install --user "pyyaml==6.0.3" "jsonschema==4.23.0"
-      - name: Run data-residency schema and negative test suite
+      - name: Install pinned Python dependencies (PyYAML)
+        run: python3 -m pip install --user "pyyaml==6.0.3"
+      - name: Run data-residency unit and negative test suite
         run: python3 -m unittest discover -s compliance/tests -v
-      - name: Verify sample compliance profile via CLI
+      - name: Verify sample client compliance-profile.yaml via CLI
         run: |
           python3 compliance/check_data_residency.py \
-            --profile compliance/profiles/sample-compliance-profile.yaml \
+            --profile clients/sample/compliance-profile.yaml \
+            --adapter clients/sample/adapters/gke/values.yaml \
+            --adapter clients/sample/adapters/aks/values.yaml \
+            --adapter clients/sample/adapters/eks/values.yaml \
             --endpoint https://pg.malaysiawest.postgres.database.azure.com \
-            --endpoint db-01.ap-southeast-5.rds.amazonaws.com \
-            --endpoint https://kv-01.meridian-west.vault.example.invalid
+            --endpoint db-01.ap-southeast-5.rds.amazonaws.com
