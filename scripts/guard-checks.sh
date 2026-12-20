@@ -51,5 +51,17 @@ nb_fail "netpol: production without egress deny"  --set global.environment=produ
 nb_fail "netpol: staging without ingress deny"    --set global.environment=staging --set defaultDeny.ingress=false
 nb_fail "netpol: allow rule without a port"       --set global.environment=local --set 'allows[0].name=x' --set 'allows[0].server.a=b' --set 'allows[0].client.a=c'
 if helm template ok charts/network-baseline --set global.environment=local --set defaultDeny.egress=false >/dev/null 2>&1; then echo "ok   guard     netpol: local may relax default deny"; else echo "FAIL guard     netpol: local relax refused"; fail=1; fi
+# secret-sync: every cloud provider renders its own store type; the fake store never reaches staging or production.
+ss_ok() {
+  local why="$1" provider="$2" grep_for="$3" env="$4"
+  if helm template ok charts/secret-sync -f "adapters/$provider/values.yaml" -f "charts/secret-sync/values-$env.yaml" --set enabled=true 2>/dev/null | grep -q "$grep_for"; then echo "ok   guard     $why"; else echo "FAIL guard     $why"; fail=1; fi
+}
+ss_ok "secret-sync: gke production uses gcpsm"     gke   "gcpsm:"    production
+ss_ok "secret-sync: aks production uses azurekv"   aks   "azurekv:"  production
+ss_ok "secret-sync: eks staging uses aws"          eks   "aws:"      staging
+ss_ok "secret-sync: local uses the fake store"     local "fake:"     local
+if helm template neg charts/secret-sync -f adapters/gke/values.yaml -f charts/secret-sync/values-production.yaml --set enabled=true --set 'store.fake.data[0].key=a' --set 'store.fake.data[0].value=b' >/dev/null 2>&1; then echo "FAIL guard     secret-sync: fake data in production rendered"; fail=1; else echo "ok   guard     secret-sync: fake data refused in production"; fi
+if helm template neg charts/secret-sync -f adapters/gke/values.yaml --set global.environment=local --set enabled=true --set store.gcp.projectId= >/dev/null 2>&1; then echo "FAIL guard     secret-sync: gke without a project rendered"; fail=1; else echo "ok   guard     secret-sync: gke needs a project id"; fi
+if helm template neg charts/endpoint-registry -f adapters/gke/values.yaml --set global.environment=production --set 'endpoints.bad.url=http://plain.example' --set 'endpoints.bad.owner=x' >/dev/null 2>&1; then echo "FAIL guard     endpoint-registry: plain http in production rendered"; fail=1; else echo "ok   guard     endpoint-registry: plain http refused in production"; fi
 echo "guard-checks: $([ $fail = 0 ] && echo ok || echo FAIL)"
 exit $fail

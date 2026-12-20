@@ -1,0 +1,30 @@
+{{- include "secret-sync.validate" . -}}
+{{- if .Values.enabled }}
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: {{ .Values.store.name }}
+  labels:
+    {{- include "secret-sync.labels" . | nindent 4 }}
+spec:
+  provider:
+    {{- if eq .Values.global.cloud.provider "local" }}
+    fake:
+      data:
+        {{- range .Values.store.fake.data }}
+        - key: {{ .key | quote }}
+          value: {{ .value | quote }}
+        {{- end }}
+    {{- else if eq .Values.global.cloud.provider "gke" }}
+    gcpsm:
+      projectID: {{ required "store.gcp.projectId is required on gke" .Values.store.gcp.projectId | quote }}
+    {{- else if eq .Values.global.cloud.provider "aks" }}
+    azurekv:
+      vaultUrl: {{ required "store.azure.vaultUrl is required on aks" .Values.store.azure.vaultUrl | quote }}
+      authType: WorkloadIdentity
+    {{- else if eq .Values.global.cloud.provider "eks" }}
+    aws:
+      service: SecretsManager
+      region: {{ required "global.cloud.region or store.aws.region is required on eks" (default .Values.global.cloud.region .Values.store.aws.region) | quote }}
+    {{- end }}
+{{- end }}

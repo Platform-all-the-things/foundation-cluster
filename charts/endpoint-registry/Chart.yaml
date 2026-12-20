@@ -1,0 +1,12 @@
+apiVersion: v2
+name: endpoint-registry
+description: One ConfigMap that names every platform endpoint (database, model gateway, telemetry, secret store). Workloads read endpoints by name, so moving a service is a values change, not a chart change.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+home: https://github.com/Platform-all-the-things/foundation-cluster
+sources:
+  - https://github.com/Platform-all-the-things/foundation-cluster
+annotations:
+  org.profile: foundation
+  org.owner: platform-foundation

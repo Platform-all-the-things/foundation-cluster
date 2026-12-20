@@ -1,0 +1,3 @@
+# The chart CI installs every chart on a cluster without External Secrets Operator, so the resources are off
+# there. scripts/test-secret-sync-kind.sh installs ESO and turns them on.
+enabled: false

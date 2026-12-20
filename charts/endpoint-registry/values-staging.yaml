@@ -1,0 +1,6 @@
+global:
+  environment: staging
+endpoints:
+  otlp-http:    { url: "https://otel-collector.foundation-observability.svc:4318", owner: platform-observability }
+  litellm:      { url: "https://litellm.release-hold-desk.svc", owner: platform-foundation }
+  secret-store: { url: "external-secrets.io/v1/SecretStore/platform-secrets", owner: platform-foundation }
