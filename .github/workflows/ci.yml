@@ -54,7 +54,9 @@ jobs:
       - name: Verify the agent layer pins, lint, render and arm64 coverage
         run: |
           python3 -m pip install --user "pyyaml==6.0.3"
-          scripts/agent-layer.sh verify
+          # Production target (kagent 1.1.0) and the local and test tier (kagent 0.10.7, no Agent Substrate).
+          ENVIRONMENT=staging scripts/agent-layer.sh verify
+          ENVIRONMENT=local scripts/agent-layer.sh verify
 
   forbidden-terms:
     runs-on: ubuntu-latest

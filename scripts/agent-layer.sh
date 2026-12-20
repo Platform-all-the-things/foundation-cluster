@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cmd="${1:-verify}"
-PROVIDER="${PROVIDER:-local}"; ENVIRONMENT="${ENVIRONMENT:-local}"
+PROVIDER="${PROVIDER:-local}"; ENVIRONMENT="${ENVIRONMENT:-local}"; export ENVIRONMENT
 SET=releases/agent-layer/release-set.yaml
 OUT=dist/agent-layer; mkdir -p "$OUT"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
@@ -16,19 +16,28 @@ adapter=(-f "adapters/$PROVIDER/values.yaml")
 # One tab-separated line per step: name kind chart version digest namespace url sha256 file values group repo
 steps() {
   python3 - "$SET" <<'PY'
-import sys, yaml
+import json, os, sys, yaml
 d = yaml.safe_load(open(sys.argv[1]))
 ns = d["namespaces"]
 for s in d["steps"]:
+    s = {**s, **(s.get("overrides", {}).get(os.environ.get("ENVIRONMENT", "local"), {}))}
     f = [s["name"], s["kind"], s.get("chart", "-"), s.get("version", "-"), s.get("digest", "-"),
          ns.get(s.get("namespace", ""), "-"), s.get("url", "-"), s.get("sha256", "-"), s.get("file", "-"),
-         ",".join(s.get("values", [])) or "-", s.get("group", "-"), s.get("repo", "-")]
+         ",".join(s.get("values", [])) or "-", s.get("group", "-"), s.get("repo", "-"),
+         json.dumps({"secrets": [{**x, "namespace": ns[x["namespace"]]} for x in s.get("set_from_secret", [])], "render": s.get("render_set", [])}) if (s.get("set_from_secret") or s.get("render_set")) else "-"]
     print("\t".join(f))
 PY
 }
 
 fail=0
-while IFS=$'\t' read -r name kind chart version digest namespace url sha256 file values group repo; do
+while IFS=$'\t' read -r name kind chart version digest namespace url sha256 file values group repo secretsets; do
+  sets=(); if [ "$secretsets" != "-" ]; then
+    if [ "$cmd" = install ]; then
+      while IFS=$'\t' read -r path ns sec key; do sets+=(--set-string "$path=$(kubectl get secret "$sec" -n "$ns" -o jsonpath="{.data.$key}" | base64 -d)"); done < <(printf '%s' "$secretsets" | python3 -c 'import json,sys; [print("\t".join([x["path"], x["namespace"], x["secret"], x["key"]])) for x in json.load(sys.stdin)["secrets"]]')
+    else
+      while IFS= read -r kv; do sets+=(--set-string "$kv"); done < <(printf '%s' "$secretsets" | python3 -c 'import json,sys; [print(x) for x in json.load(sys.stdin)["render"]]')
+    fi
+  fi
   vals=(); if [ "$values" != "-" ]; then IFS=, read -ra v <<<"$values"; for x in "${v[@]}"; do vals+=(-f "releases/agent-layer/$x"); done; fi
   # Steps in a group other than the core set install only when asked (SPIFFE=1); verify checks them all.
   if [ "$cmd" = install ] && [ "$group" = spiffe ] && [ "${SPIFFE:-0}" != 1 ]; then continue; fi
@@ -39,7 +48,7 @@ while IFS=$'\t' read -r name kind chart version digest namespace url sha256 file
       got="$(shasum -a 256 "$tgz" | cut -d' ' -f1)"
       if [ "$got" = "$sha256" ]; then echo "ok   pin       $name $version sha256"; else echo "FAIL pin       $name sha256 $got != $sha256"; fail=1; continue; fi
       helm lint "$tgz" ${vals[@]+"${vals[@]}"} >/dev/null && echo "ok   lint      $name" || { echo "FAIL lint      $name"; fail=1; }
-      if helm template "$name" "$tgz" -n "$namespace" ${vals[@]+"${vals[@]}"} >"$OUT/$name.yaml" 2>"$TMP/err"; then echo "ok   template  $name"; else echo "FAIL template  $name"; cat "$TMP/err"; fail=1; fi
+      if helm template "$name" "$tgz" -n "$namespace" ${vals[@]+"${vals[@]}"} ${sets[@]+"${sets[@]}"} >"$OUT/$name.yaml" 2>"$TMP/err"; then echo "ok   template  $name"; else echo "FAIL template  $name"; cat "$TMP/err"; fail=1; fi
       [ "$cmd" = install ] && helm upgrade --install "$name" "$tgz" -n "$namespace" --create-namespace ${vals[@]+"${vals[@]}"} --wait --timeout 10m
       rm -f "$tgz"
       ;;
@@ -67,8 +76,8 @@ while IFS=$'\t' read -r name kind chart version digest namespace url sha256 file
       if [ "$got" = "$digest" ]; then echo "ok   pin       $name $version $digest"; else echo "FAIL pin       $name digest $got != $digest"; fail=1; continue; fi
       tgz="$(ls "$TMP"/"$(basename "$chart")"-*.tgz)"
       helm lint "$tgz" ${vals[@]+"${vals[@]}"} >/dev/null && echo "ok   lint      $name" || { echo "FAIL lint      $name"; fail=1; }
-      if helm template "$name" "$tgz" -n "$namespace" ${vals[@]+"${vals[@]}"} >"$OUT/$name.yaml" 2>"$TMP/err"; then echo "ok   template  $name"; else echo "FAIL template  $name"; cat "$TMP/err"; fail=1; fi
-      [ "$cmd" = install ] && helm upgrade --install "$name" "$tgz" -n "$namespace" --create-namespace ${vals[@]+"${vals[@]}"} --wait --timeout 10m
+      if helm template "$name" "$tgz" -n "$namespace" ${vals[@]+"${vals[@]}"} ${sets[@]+"${sets[@]}"} >"$OUT/$name.yaml" 2>"$TMP/err"; then echo "ok   template  $name"; else echo "FAIL template  $name"; cat "$TMP/err"; fail=1; fi
+      [ "$cmd" = install ] && helm upgrade --install "$name" "$tgz" -n "$namespace" --create-namespace ${vals[@]+"${vals[@]}"} ${sets[@]+"${sets[@]}"} --wait --timeout 10m
       rm -f "$tgz"
       ;;
   esac

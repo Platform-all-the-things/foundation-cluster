@@ -1,0 +1,39 @@
+# kagent 0.10.x for the local and test tiers (see release-set.yaml overrides).
+# Database: the bundled demo Postgres is off; the URL of the shared Postgres is set at install time.
+database:
+  postgres:
+    bundled:
+      enabled: false
+providers:
+  default: openAI
+  openAI:
+    apiKeySecretRef: kagent-openai
+    apiKeySecretKey: OPENAI_API_KEY
+# Only the controller and UI run in kind. The sample agents, built-in tools and kmcp are off:
+# Hold Desk registers its own tool server, and some sample images are unpinned or amd64 only.
+k8s-agent:
+  enabled: false
+kgateway-agent:
+  enabled: false
+istio-agent:
+  enabled: false
+promql-agent:
+  enabled: false
+observability-agent:
+  enabled: false
+argo-rollouts-agent:
+  enabled: false
+helm-agent:
+  enabled: false
+cilium-policy-agent:
+  enabled: false
+cilium-manager-agent:
+  enabled: false
+cilium-debug-agent:
+  enabled: false
+grafana-mcp:
+  enabled: false
+kmcp:
+  enabled: false
+kagent-tools:
+  enabled: false
