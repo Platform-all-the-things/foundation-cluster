@@ -19,24 +19,24 @@ jobs:
       - name: Install jsonschema
         run: python3 -m pip install --user "jsonschema==4.23.0"
       - name: Run availability target schema and checker unit tests
-        run: python3 -m unittest discover -s tests/availability -v
+        run: python3 -m unittest discover -s compliance/tests -p "test_check_rto_rpo.py" -v
       - name: Positive CLI check against passing PITR drill fixture and manifest
         run: |
-          python3 scripts/check_rto_rpo.py \
-            --targets policy/compliance/rto-rpo.targets.json \
-            --schema policy/compliance/rto-rpo.schema.json \
-            --drill-result tests/availability/fixtures/pitr-drill-pass-production.json \
-            --pitr-manifest tests/availability/fixtures/pitr-manifest-sample.json
+          python3 compliance/check_rto_rpo.py \
+            --targets compliance/profiles/rto-rpo.targets.json \
+            --schema compliance/schema/rto-rpo.schema.json \
+            --drill-result compliance/tests/fixtures/pitr-drill-pass-production.json \
+            --pitr-manifest compliance/tests/fixtures/pitr-manifest-sample.json
       - name: Negative CLI check refuses fixtures exceeding RTO or RPO targets
         run: |
-          if python3 scripts/check_rto_rpo.py \
-            --drill-result tests/availability/fixtures/pitr-drill-fail-rto.json; then
+          if python3 compliance/check_rto_rpo.py \
+            --drill-result compliance/tests/fixtures/pitr-drill-fail-rto.json; then
             echo "FAIL: expected RTO violation fixture to fail"
             exit 1
           fi
           echo "ok   negative: RTO violation fixture refused"
-          if python3 scripts/check_rto_rpo.py \
-            --drill-result tests/availability/fixtures/pitr-drill-fail-rpo.json; then
+          if python3 compliance/check_rto_rpo.py \
+            --drill-result compliance/tests/fixtures/pitr-drill-fail-rpo.json; then
             echo "FAIL: expected RPO violation fixture to fail"
             exit 1
           fi

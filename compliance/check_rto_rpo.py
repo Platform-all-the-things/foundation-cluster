@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check PostgreSQL PITR restore drill results against per-tier RTO and RPO targets.
 
-Validates the tier targets file against policy/compliance/rto-rpo.schema.json,
+Validates the tier targets file against compliance/schema/rto-rpo.schema.json,
 reads a restore drill result (and optional row-41 pitr_manifest.py manifest.json),
 and fails loudly if measured recovery time (RTO) or recovery point (RPO) exceeds
 the target for the drill's tier.
@@ -211,13 +211,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--targets",
         type=Path,
-        default=Path("policy/compliance/rto-rpo.targets.json"),
+        default=Path("compliance/profiles/rto-rpo.targets.json"),
         help="Path to per-tier RTO/RPO targets JSON",
     )
     parser.add_argument(
         "--schema",
         type=Path,
-        default=Path("policy/compliance/rto-rpo.schema.json"),
+        default=Path("compliance/schema/rto-rpo.schema.json"),
         help="Path to RTO/RPO JSON Schema",
     )
     parser.add_argument(
