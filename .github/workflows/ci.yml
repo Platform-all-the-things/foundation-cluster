@@ -25,7 +25,8 @@ jobs:
           persist-credentials: false
       - run: |
           python3 -m pip install --user "pyyaml==6.0.3"
-          python3 -m unittest tests/admission/test_render_admission.py tests/compliance/test_check_compliance.py
+          python3 -m unittest tests/admission/test_render_admission.py tests/compliance/test_check_compliance.py tests/classification/test_validate_classification.py
+          python3 scripts/validate_classification.py clients/sample/data-classification.json --require-resource customer --require-resource order --require-resource hold
           # the sample client must satisfy its own profile for every cloud and tier; our own profile applies to our adapters
           for prov in gke aks eks; do for env in staging production; do
             python3 scripts/check_compliance.py --profile clients/sample/compliance-profile.yaml --adapters clients/sample/adapters --provider $prov --env $env
