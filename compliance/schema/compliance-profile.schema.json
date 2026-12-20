@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://platform-all-the-things.example/schemas/compliance-profile.schema.json",
+  "title": "Client Compliance Profile",
+  "description": "Schema for client compliance-profile.yaml declaring allowed data-residency regions and named region sets.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "kind", "metadata", "residency"],
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "const": "compliance.platform.example/v1"
+    },
+    "kind": {
+      "type": "string",
+      "const": "ComplianceProfile"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "client", "framework"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{2,62}$"
+        },
+        "client": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{2,62}$"
+        },
+        "framework": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "region_sets": {
+      "type": "object",
+      "description": "Named reusable region sets (for example regional-privacy-law and eu-data-sovereignty).",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["description", "regions"],
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "regions": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{1,31}$"
+            }
+          }
+        }
+      }
+    },
+    "residency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowed_regions"],
+      "properties": {
+        "active_set": {
+          "type": "string",
+          "minLength": 1
+        },
+        "allowed_regions": {
+          "type": "array",
+          "description": "Non-empty allowlist of canonical region codes permitted for adapters, IaC stacks, and endpoints.",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,31}$"
+          }
+        },
+        "allow_local_dev": {
+          "type": "boolean",
+          "default": false
+        },
+        "enforce_endpoints": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    }
+  }
+}

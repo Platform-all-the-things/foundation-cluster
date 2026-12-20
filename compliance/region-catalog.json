@@ -1,0 +1,32 @@
+{
+  "version": "1",
+  "description": "Canonical catalog of known cloud and invented test region codes for data-residency validation.",
+  "regions": {
+    "malaysiawest": { "provider": "azure", "jurisdiction": "MY" },
+    "southeastasia": { "provider": "azure", "jurisdiction": "SG" },
+    "westeurope": { "provider": "azure", "jurisdiction": "EU" },
+    "northeurope": { "provider": "azure", "jurisdiction": "EU" },
+    "germanywestcentral": { "provider": "azure", "jurisdiction": "EU" },
+    "swedencentral": { "provider": "azure", "jurisdiction": "EU" },
+    "francecentral": { "provider": "azure", "jurisdiction": "EU" },
+    "eastus": { "provider": "azure", "jurisdiction": "US" },
+    "westus3": { "provider": "azure", "jurisdiction": "US" },
+    "ap-southeast-5": { "provider": "aws", "jurisdiction": "MY" },
+    "ap-southeast-1": { "provider": "aws", "jurisdiction": "SG" },
+    "eu-central-1": { "provider": "aws", "jurisdiction": "EU" },
+    "eu-west-1": { "provider": "aws", "jurisdiction": "EU" },
+    "eu-north-1": { "provider": "aws", "jurisdiction": "EU" },
+    "us-east-1": { "provider": "aws", "jurisdiction": "US" },
+    "us-west-2": { "provider": "aws", "jurisdiction": "US" },
+    "asia-southeast1": { "provider": "gcp", "jurisdiction": "SG" },
+    "europe-west1": { "provider": "gcp", "jurisdiction": "EU" },
+    "europe-west3": { "provider": "gcp", "jurisdiction": "EU" },
+    "europe-west4": { "provider": "gcp", "jurisdiction": "EU" },
+    "us-central1": { "provider": "gcp", "jurisdiction": "US" },
+    "meridian-west": { "provider": "invented", "jurisdiction": "MERIDIAN" },
+    "meridian-east": { "provider": "invented", "jurisdiction": "MERIDIAN" },
+    "borealis-central": { "provider": "invented", "jurisdiction": "BOREALIS" },
+    "borealis-north": { "provider": "invented", "jurisdiction": "BOREALIS" },
+    "local": { "provider": "local", "jurisdiction": "LOCAL" }
+  }
+}
