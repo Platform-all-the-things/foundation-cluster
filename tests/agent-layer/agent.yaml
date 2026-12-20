@@ -1,0 +1,23 @@
+# Test fixtures for the kagent 0.10.x tier. The model key is a dummy: nothing here calls a model.
+apiVersion: kagent.dev/v1alpha2
+kind: ModelConfig
+metadata:
+  name: test-model
+  namespace: tooling-agents
+spec:
+  provider: OpenAI
+  model: test-model
+  apiKeySecret: kagent-openai
+  apiKeySecretKey: OPENAI_API_KEY
+---
+apiVersion: kagent.dev/v1alpha2
+kind: Agent
+metadata:
+  name: test-agent
+  namespace: tooling-agents
+spec:
+  type: Declarative
+  description: Fixture agent used by the kind test. Has no tools.
+  declarative:
+    modelConfig: test-model
+    systemMessage: You are a test fixture. Answer with the word ok.
