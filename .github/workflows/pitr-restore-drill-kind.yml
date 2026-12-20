@@ -1,0 +1,31 @@
+name: pitr-restore-drill-kind
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  pitr-restore-drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: pitr-drill-ci
+      - name: Run PostgreSQL 18 PITR backup and restore drill on kind
+        run: ./scripts/test-pitr-restore-drill-kind.sh
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl -n pitr-drill-ci get pods,pvc -o wide || true
+          kubectl -n pitr-drill-ci logs pg-pitr --tail=80 || true
+          kubectl -n pitr-drill-ci logs pg-restore-prep --tail=80 || true
+          kubectl -n pitr-drill-ci logs pg-pitr-restored --tail=80 || true
+          kubectl get events -n pitr-drill-ci --sort-by=.lastTimestamp | tail -40 || true
