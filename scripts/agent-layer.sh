@@ -46,20 +46,30 @@ while IFS=$'\t' read -r name kind chart version digest namespace url sha256 file
       helm dependency build "$chart" >/dev/null
       env_values=(-f "$chart/values-$ENVIRONMENT.yaml")
       helm lint --strict "$chart" "${adapter[@]}" "${env_values[@]}" >/dev/null && echo "ok   lint      $name" || { echo "FAIL lint      $name"; fail=1; continue; }
-      helm template "$name" "$chart" -n "$namespace" "${adapter[@]}" "${env_values[@]}" "${vals[@]}" >"$OUT/$name.yaml"
-      [ "$cmd" = install ] && helm upgrade --install "$name" "$chart" -n "$namespace" --create-namespace "${adapter[@]}" "${env_values[@]}" "${vals[@]}" --wait --timeout 5m
+      helm template "$name" "$chart" -n "$namespace" "${adapter[@]}" "${env_values[@]}" ${vals[@]+"${vals[@]}"} >"$OUT/$name.yaml"
+      [ "$cmd" = install ] && helm upgrade --install "$name" "$chart" -n "$namespace" --create-namespace "${adapter[@]}" "${env_values[@]}" ${vals[@]+"${vals[@]}"} --wait --timeout 5m
       ;;
     oci-chart)
       pulled="$(helm pull "$chart" --version "$version" -d "$TMP" 2>&1)"
       got="$(printf '%s\n' "$pulled" | sed -n 's/^Digest: //p')"
       if [ "$got" = "$digest" ]; then echo "ok   pin       $name $version $digest"; else echo "FAIL pin       $name digest $got != $digest"; fail=1; continue; fi
       tgz="$(ls "$TMP"/"$(basename "$chart")"-*.tgz)"
-      helm lint "$tgz" "${vals[@]}" >/dev/null && echo "ok   lint      $name" || { echo "FAIL lint      $name"; fail=1; }
-      if helm template "$name" "$tgz" -n "$namespace" "${vals[@]}" >"$OUT/$name.yaml" 2>"$TMP/err"; then echo "ok   template  $name"; else echo "FAIL template  $name"; cat "$TMP/err"; fail=1; fi
-      [ "$cmd" = install ] && helm upgrade --install "$name" "$tgz" -n "$namespace" --create-namespace "${vals[@]}" --wait --timeout 10m
+      helm lint "$tgz" ${vals[@]+"${vals[@]}"} >/dev/null && echo "ok   lint      $name" || { echo "FAIL lint      $name"; fail=1; }
+      if helm template "$name" "$tgz" -n "$namespace" ${vals[@]+"${vals[@]}"} >"$OUT/$name.yaml" 2>"$TMP/err"; then echo "ok   template  $name"; else echo "FAIL template  $name"; cat "$TMP/err"; fail=1; fi
+      [ "$cmd" = install ] && helm upgrade --install "$name" "$tgz" -n "$namespace" --create-namespace ${vals[@]+"${vals[@]}"} --wait --timeout 10m
       rm -f "$tgz"
       ;;
   esac
 done < <(steps)
+# arm64 gate: every image the rendered charts use must be in the spike's architecture results with arm64=yes.
+if [ "$cmd" != install ]; then
+  ARCH=spikes/d15-agent-suite/results/arch-results.tsv
+  while read -r img; do
+    base="${img%@*}"
+    if awk -F'\t' -v i="$base" '{ sub(/@.*/, "", $1) } $1 == i && $3 == "arm64=yes" { found = 1 } END { exit !found }' "$ARCH"; then :
+    else echo "FAIL arm64     $base is not recorded as arm64=yes in $ARCH"; fail=1; fi
+  done < <(grep -h -E '^[[:space:]]+image:' "$OUT"/*.yaml | sed 's/.*image: *//; s/"//g' | grep -v '^$' | sort -u)
+  [ "$fail" = 0 ] && echo "ok   arm64     every rendered image has an arm64 build"
+fi
 echo "agent-layer $cmd: $([ $fail = 0 ] && echo ok || echo FAIL)"
 exit $fail
