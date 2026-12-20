@@ -17,6 +17,31 @@ jobs:
       kind-install: true
       extra-check: scripts/guard-checks.sh
 
+  kind-install-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - name: Install kind (arm64)
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/kind-bin" https://kind.sigs.k8s.io/dl/v0.30.0/kind-linux-arm64
+          sudo install -m 0755 "$RUNNER_TEMP/kind-bin" /usr/local/bin/kind
+      - name: Create kind cluster
+        run: kind create cluster --name chart-ci-arm64 --config kind/kind-config.yaml --wait 120s
+      - name: Confirm arm64 node
+        run: kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}{"\n"}' | grep -qx arm64
+      - name: Install cloud adapter and smoke-check, then helm test
+        run: echo y | scripts/install.sh local
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl describe pods -n foundation-smoke || true
+
   forbidden-terms:
     runs-on: ubuntu-latest
     steps:
