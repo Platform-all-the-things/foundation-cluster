@@ -73,7 +73,14 @@ echo "==> Step 4: Install pinned agentgateway controller (${AGENTGW_VERSION})"
 helm upgrade --install agentgateway-crds "$AGENTGW_CRDS_CHART" --version "$AGENTGW_VERSION" \
   -n "$AGENTGATEWAY_NS" --wait --timeout 3m >/dev/null
 helm upgrade --install agentgateway "$AGENTGW_CHART" --version "$AGENTGW_VERSION" \
-  -n "$AGENTGATEWAY_NS" -f releases/agent-layer/values/agentgateway.yaml --wait --timeout 5m >/dev/null
+  -n "$AGENTGATEWAY_NS" -f releases/agent-layer/values/agentgateway.yaml \
+  --set podSecurityContext.runAsNonRoot=true \
+  --set podSecurityContext.seccompProfile.type=RuntimeDefault \
+  --set securityContext.allowPrivilegeEscalation=false \
+  --set securityContext.readOnlyRootFilesystem=true \
+  --set securityContext.runAsNonRoot=true \
+  --set "securityContext.capabilities.drop[0]=ALL" \
+  --wait --timeout 5m >/dev/null
 kubectl -n "$AGENTGATEWAY_NS" rollout status deploy --timeout=180s >/dev/null
 echo "ok   agentgateway ${AGENTGW_VERSION} ready"
 
