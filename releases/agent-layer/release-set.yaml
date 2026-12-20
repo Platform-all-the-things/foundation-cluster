@@ -1,0 +1,57 @@
+# Agent layer release set (phase 4). Every upstream piece pinned by version and chart digest;
+# the pins come from spikes/d15-agent-suite/versions.yaml (checked 2026-12-20). All images are
+# multi-arch (amd64 and arm64, spike results/arch-results.tsv), so the set runs on Apple silicon kind.
+# Install order is the order of this list. `scripts/agent-layer.sh verify` re-checks the pins.
+namespaces:
+  postgres: tooling-agents          # shared-postgres, kagent and agentregistry share one namespace:
+  kagent: tooling-agents            # their connection-string Secrets are written by shared-postgres
+  agentregistry: tooling-agents     # in its own namespace
+  agentgateway: foundation-agentgateway
+  gateway: tooling-agents           # Gateway, routes and tool-grant policies live with the agents
+steps:
+  - name: gateway-api-crds
+    kind: manifest
+    url: https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.1/standard-install.yaml
+    sha256: cf9ea2a1d53aec68bacc6cc47985cdd8143b6fb217ef6e6944693555acb67f54
+  - name: shared-postgres
+    kind: local-chart
+    chart: charts/shared-postgres
+    namespace: postgres
+    values: []                      # adapter and environment files are added by the script
+  - name: agentgateway-crds
+    kind: oci-chart
+    chart: oci://cr.agentgateway.dev/charts/agentgateway-crds
+    version: v1.8.1
+    digest: sha256:52711651d4afe72d690bc2c500094054a0a63f665ccc85b50b76062487d4d408
+    namespace: agentgateway
+  - name: agentgateway
+    kind: oci-chart
+    chart: oci://cr.agentgateway.dev/charts/agentgateway
+    version: v1.8.1
+    digest: sha256:cd6f775d60e421c877823c51b4b07bfedefae35d5c62eee0a40431794ba4f03a
+    namespace: agentgateway
+    values: [values/agentgateway.yaml]
+  - name: kagent-crds
+    kind: oci-chart
+    chart: oci://ghcr.io/kagent-dev/kagent/helm/kagent-crds
+    version: 1.1.0
+    digest: sha256:d181713f787ef50a0f76a6edcb0f205c3c6ea50ee7e1ae6162f74bb572f0547a
+    namespace: kagent
+  - name: kagent
+    kind: oci-chart
+    chart: oci://ghcr.io/kagent-dev/kagent/helm/kagent
+    version: 1.1.0
+    digest: sha256:5fb0e75ce673aaf8d03cbe5b2b38e8c3ba13004fd7f9f07e820c649c57faca2e
+    namespace: kagent
+    values: [values/kagent.yaml]
+  - name: agentregistry
+    kind: oci-chart
+    chart: oci://ghcr.io/agentregistry-dev/agentregistry/charts/agentregistry
+    version: 0.5.0
+    digest: sha256:9cba246d85b666fc597d2e4a03785fb68b0b06077ff9371f27575d84208abd5c
+    namespace: agentregistry
+    values: [values/agentregistry.yaml]
+  - name: gateway
+    kind: manifest-file
+    file: manifests/gateway.yaml
+    namespace: gateway

@@ -1,0 +1,3 @@
+# agentgateway v1.8.1 control plane. Defaults are enough; the controller creates the
+# GatewayClass "agentgateway" and starts a proxy per Gateway of that class.
+# The proxy image follows the controller version (cr.agentgateway.dev/agentgateway:v1.8.1).
