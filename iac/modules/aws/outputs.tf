@@ -42,3 +42,24 @@ output "waf_web_acl_arn" {
   description = "Regional WAF web ACL ARN (null when waf_enabled is false)."
   value       = try(aws_wafv2_web_acl.edge[0].arn, null)
 }
+
+output "compliance_facts" {
+  description = "Rendered facts structure matching scripts/check_compliance.py (global.cloud.database.{multiZone,rpoMinutes,rtoMinutes}, region, keys)."
+  value = {
+    global = {
+      cloud = {
+        provider = "eks"
+        region   = var.region
+        keys = {
+          customerManaged = true
+          rotationDays    = 365
+        }
+        database = {
+          multiZone  = var.multi_az
+          rpoMinutes = var.database_rpo_minutes
+          rtoMinutes = var.database_rto_minutes
+        }
+      }
+    }
+  }
+}

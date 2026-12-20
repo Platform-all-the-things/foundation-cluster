@@ -135,11 +135,19 @@ resource "aws_db_instance" "this" {
   lifecycle {
     precondition {
       condition     = var.environment != "production" || var.multi_az
-      error_message = "production managed PostgreSQL requires multi_az = true."
+      error_message = "production managed PostgreSQL requires multi_az = true (multiZone must not be false)."
     }
     precondition {
       condition     = var.environment != "production" || var.deletion_protection
       error_message = "production managed PostgreSQL requires deletion_protection = true."
+    }
+    precondition {
+      condition     = var.database_rpo_minutes <= var.tier_rpo_targets_minutes[var.environment]
+      error_message = "database_rpo_minutes (${var.database_rpo_minutes}) exceeds the ${var.environment} tier target (${var.tier_rpo_targets_minutes[var.environment]} minutes)."
+    }
+    precondition {
+      condition     = var.database_rto_minutes <= var.tier_rto_targets_minutes[var.environment]
+      error_message = "database_rto_minutes (${var.database_rto_minutes}) exceeds the ${var.environment} tier target (${var.tier_rto_targets_minutes[var.environment]} minutes)."
     }
   }
 }
