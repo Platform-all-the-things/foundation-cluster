@@ -44,7 +44,7 @@ kubectl wait -n "$NS" --for=condition=Ready pod/web pod/cli pod/other --timeout=
 reach cli || die "control: client cannot reach server before any policy"
 pass "control: client reaches server with no policy"
 
-helm install netbase "$CHART" -n "$NS" --set global.environment=local
+helm install netbase "$CHART" -n "$NS" --set global.environment=local --set defaultDeny.ingress=true --set defaultDeny.egress=true
 sleep 10
 reach cli && die "client reached server under default deny"
 pass "default deny: client refused"
@@ -53,7 +53,7 @@ pass "default deny: other pod refused"
 kubectl exec -n "$NS" cli -- nslookup "web.$NS.svc.cluster.local" >/dev/null 2>&1 || die "DNS egress broken by the baseline"
 pass "DNS still resolves under default deny"
 
-helm upgrade netbase "$CHART" -n "$NS" --set global.environment=local \
+helm upgrade netbase "$CHART" -n "$NS" --set global.environment=local --set defaultDeny.ingress=true --set defaultDeny.egress=true \
   --set 'allows[0].name=web' --set 'allows[0].server.app=web' --set 'allows[0].client.app=cli' --set 'allows[0].port=8080'
 sleep 10
 reach cli || die "allowed client cannot reach server"

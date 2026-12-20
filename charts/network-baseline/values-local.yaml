@@ -1,0 +1,7 @@
+# The chart CI installs every chart into one namespace. Default deny there would cut off the other charts
+# (for example the shared Postgres bootstrap job), so it is off for a plain local install.
+# The kind test (scripts/test-network-baseline-kind.sh) turns it on explicitly. Staging and production
+# always deny; the guard refuses anything else.
+defaultDeny:
+  ingress: false
+  egress: false
