@@ -31,5 +31,6 @@ jobs:
       - name: Diagnostics on failure
         if: failure()
         run: |
-          kubectl get all,events -A --sort-by=.lastTimestamp | tail -80 || true
-          kubectl -n foundation-portal logs -l app.kubernetes.io/name=backstage --tail=100 || true
+          kubectl get pods,svc,events -n foundation-portal || true
+          kubectl describe pods -n foundation-portal || true
+          kubectl -n foundation-portal logs -l app.kubernetes.io/name=backstage --all-containers --tail=100 || true

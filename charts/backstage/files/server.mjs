@@ -1,6 +1,7 @@
 import http from "node:http";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const REPO_GRAMMAR = /^(release|foundation|tooling|governance|sandbox)-[a-z0-9]+(-[a-z0-9]+)*$/;
 const OWNER_GRAMMAR = /^[a-z][a-z0-9-]*$/;
@@ -343,7 +344,9 @@ export function createPortalApp({ catalogDir }) {
   };
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+const isMain =
+  Boolean(process.argv[1]) &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
 if (isMain) {
   const catalogDir = process.env.CATALOG_DIR || "/etc/backstage/catalog";
   const port = Number(process.env.PORT || 7007);
