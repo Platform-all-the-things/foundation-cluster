@@ -1,0 +1,16 @@
+apiVersion: v2
+name: backstage
+description: Internal developer portal serving Backstage catalog entities and golden-path scaffolder templates on kind and cloud clusters. Built on the platform-service library.
+type: application
+version: 0.1.0
+appVersion: "22-alpine"
+home: https://github.com/Platform-all-the-things/foundation-cluster
+sources:
+  - https://github.com/Platform-all-the-things/foundation-cluster
+dependencies:
+  - name: platform-service
+    version: 0.1.0
+    repository: file://../platform-service
+annotations:
+  org.profile: foundation
+  org.owner: platform-foundation

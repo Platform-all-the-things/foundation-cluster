@@ -1,0 +1,35 @@
+name: backstage-kind
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backstage-catalog-and-scaffolder:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: "22"
+      - name: Run Backstage catalog and scaffolder unit tests
+        run: node --test tests/backstage/test_portal.mjs
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: backstage-ci
+      - name: Install Backstage on kind and verify Catalog + Scaffolder E2E
+        run: ./scripts/test-backstage-kind.sh
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get all,events -A --sort-by=.lastTimestamp | tail -80 || true
+          kubectl -n foundation-portal logs -l app.kubernetes.io/name=backstage --tail=100 || true
