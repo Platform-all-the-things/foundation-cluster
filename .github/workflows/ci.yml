@@ -25,7 +25,12 @@ jobs:
           persist-credentials: false
       - run: |
           python3 -m pip install --user "pyyaml==6.0.3"
-          python3 -m unittest tests/admission/test_render_admission.py
+          python3 -m unittest tests/admission/test_render_admission.py tests/compliance/test_check_compliance.py
+          # the sample client must satisfy its own profile for every cloud and tier; our own profile applies to our adapters
+          for prov in gke aks eks; do for env in staging production; do
+            python3 scripts/check_compliance.py --profile clients/sample/compliance-profile.yaml --adapters clients/sample/adapters --provider $prov --env $env
+          done; done
+          for prov in gke aks eks; do python3 scripts/check_compliance.py --provider $prov --env production; done
 
   # The same charts, another client: owner and namespaces come from the sample client config, not from the core.
   charts-sample-client:

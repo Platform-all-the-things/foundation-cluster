@@ -6,7 +6,7 @@ global:
     owner: acme-platform
   cloud:
     provider: gke
-    region: ""            # e.g. asia-southeast1; informational, set at install time
+    region: asia-southeast1
     nodeSelector:
       kubernetes.io/os: linux
     tolerations: []
@@ -17,7 +17,13 @@ global:
       allowVolumeExpansion: true
     # Managed database (staging and production). Cloud SQL for PostgreSQL over private IP.
     # The host is a placeholder: set it at install time from the IaC output. Nothing is provisioned here.
+    keys:
+      customerManaged: true
+      rotationDays: 180
     database:
+      multiZone: true
+      rpoMinutes: 5
+      rtoMinutes: 30
       kind: cloudsql
       host: cloudsql-private-ip.invalid
       port: 5432

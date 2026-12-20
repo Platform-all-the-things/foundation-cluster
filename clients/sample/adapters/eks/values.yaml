@@ -6,7 +6,7 @@ global:
     owner: acme-platform
   cloud:
     provider: eks
-    region: ""
+    region: ap-southeast-1
     nodeSelector:
       kubernetes.io/os: linux
     tolerations: []
@@ -16,7 +16,13 @@ global:
         type: gp3
       allowVolumeExpansion: true
     # Managed database (staging and production). Amazon RDS for PostgreSQL. Render only: EKS is never installed.
+    keys:
+      customerManaged: true
+      rotationDays: 180
     database:
+      multiZone: true
+      rpoMinutes: 5
+      rtoMinutes: 30
       kind: rds
       host: rds-endpoint.invalid
       port: 5432

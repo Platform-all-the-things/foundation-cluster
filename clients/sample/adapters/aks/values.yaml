@@ -6,7 +6,7 @@ global:
     owner: acme-platform
   cloud:
     provider: aks
-    region: ""            # e.g. malaysiawest; informational, set at install time
+    region: southeastasia
     nodeSelector:
       kubernetes.io/os: linux
     tolerations: []
@@ -17,7 +17,13 @@ global:
       allowVolumeExpansion: true
     # Managed database (staging and production). Azure Database for PostgreSQL flexible server, private access.
     # The host is a placeholder: set it at install time from the IaC output. Nothing is provisioned here.
+    keys:
+      customerManaged: true
+      rotationDays: 180
     database:
+      multiZone: true
+      rpoMinutes: 5
+      rtoMinutes: 30
       kind: azure-database
       host: flexible-server.postgres.database.azure.com.invalid
       port: 5432
