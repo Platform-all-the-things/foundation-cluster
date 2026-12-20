@@ -277,3 +277,43 @@ run "neg_refuse_sandbox_profile" {
     var.org_profile,
   ]
 }
+
+# --- Edge protection ---
+
+run "edge_waf_policy" {
+  command = plan
+
+  assert {
+    condition     = length(azurerm_web_application_firewall_policy.edge) == 1 && azurerm_web_application_firewall_policy.edge[0].policy_settings[0].mode == "Prevention"
+    error_message = "a WAF policy in Prevention mode must be planned by default"
+  }
+
+  assert {
+    condition     = azurerm_private_endpoint.key_vault.private_service_connection[0].is_manual_connection == false
+    error_message = "platform services must stay behind private endpoints"
+  }
+}
+
+run "neg_refuse_waf_detection_mode" {
+  command = plan
+
+  variables {
+    waf_mode = "Detection"
+  }
+
+  expect_failures = [
+    var.waf_mode,
+  ]
+}
+
+run "neg_refuse_waf_rate_limit_too_low" {
+  command = plan
+
+  variables {
+    waf_rate_limit_per_minute = 1
+  }
+
+  expect_failures = [
+    var.waf_rate_limit_per_minute,
+  ]
+}
