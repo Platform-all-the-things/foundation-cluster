@@ -21,7 +21,7 @@ ok "SPIRE charts downloaded, sha256 verified (spire 0.31.1, crds 0.6.1)"
 helm upgrade --install spire-crds "$T/spire-crds.tgz" -n spire-mgmt --create-namespace >/dev/null
 helm upgrade --install spire "$T/spire.tgz" -n spire-mgmt \
   --set global.spire.trustDomain=$TD --set global.spire.clusterName=kind --set global.spire.recommendations.enabled=false \
-  --set spire-server.controllerManager.identities.clusterSPIFFEIDs.default.enabled=false \
+  --set spire-server.controllerManager.identities.clusterSPIFFEIDs.default.enabled=false --set spire-server.controllerManager.watchClassless=true \
   --wait --timeout 8m >/dev/null || die "SPIRE did not install"
 kubectl -n spire-mgmt rollout status statefulset/spire-server --timeout=180s >/dev/null || die "spire-server not ready"
 kubectl -n spire-mgmt rollout status daemonset/spire-agent --timeout=180s >/dev/null || die "spire-agent not ready"
