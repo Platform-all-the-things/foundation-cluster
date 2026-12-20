@@ -1,0 +1,100 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "workload-resilience.fullname" . }}-app
+  labels:
+    {{- include "workload-resilience.labels" . | nindent 4 }}
+data:
+  backend.mjs: |
+    import http from "node:http";
+    const port = Number(process.env.PORT || 8081);
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url || "/", "http://localhost");
+      if (url.pathname === "/healthz") {
+        const body = JSON.stringify({ status: "ok", role: "backend-dependency" });
+        res.writeHead(200, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
+        res.end(body);
+        return;
+      }
+      if (url.pathname === "/v1/state") {
+        const body = JSON.stringify({ status: "ok", dependency: "available" });
+        res.writeHead(200, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
+        res.end(body);
+        return;
+      }
+      const body = JSON.stringify({ error: "not_found" });
+      res.writeHead(404, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
+      res.end(body);
+    });
+    server.listen(port, "0.0.0.0", () => console.log(`resilience-backend listening on ${port}`));
+
+  frontend.mjs: |
+    import http from "node:http";
+    import crypto from "node:crypto";
+
+    const port = Number(process.env.PORT || 8080);
+    const backendUrl = process.env.BACKEND_URL || "http://127.0.0.1:8081";
+    const probeTimeoutMs = Number(process.env.PROBE_TIMEOUT_MS || 1200);
+
+    async function checkBackend() {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), probeTimeoutMs);
+      try {
+        const res = await fetch(`${backendUrl}/healthz`, { signal: controller.signal });
+        return res.ok;
+      } catch {
+        return false;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function sendJson(res, code, obj) {
+      const body = JSON.stringify(obj);
+      res.writeHead(code, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
+      res.end(body);
+    }
+
+    function burnCpu(ms) {
+      const clamped = Math.max(1, Math.min(400, Number(ms) || 50));
+      const end = Date.now() + clamped;
+      let acc = "seed";
+      while (Date.now() < end) {
+        acc = crypto.createHash("sha256").update(acc).digest("hex");
+      }
+      return { workedMs: clamped, sample: acc.slice(0, 8) };
+    }
+
+    const server = http.createServer(async (req, res) => {
+      const url = new URL(req.url || "/", "http://localhost");
+      if (url.pathname === "/livez") {
+        return sendJson(res, 200, { status: "alive" });
+      }
+      if (url.pathname === "/readyz") {
+        const up = await checkBackend();
+        if (!up) {
+          return sendJson(res, 503, {
+            status: "degraded",
+            mode: "manual",
+            backend: "unreachable",
+            reason: "backend dependency unavailable",
+          });
+        }
+        return sendJson(res, 200, { status: "ready", mode: "normal", backend: "ok" });
+      }
+      if (url.pathname === "/api/work") {
+        const up = await checkBackend();
+        if (!up) {
+          return sendJson(res, 503, {
+            error: "degraded_to_manual",
+            mode: "manual",
+            message: "backend dependency unavailable; traffic refused cleanly",
+          });
+        }
+        const work = burnCpu(url.searchParams.get("ms") || "50");
+        return sendJson(res, 200, { status: "ok", mode: "normal", ...work });
+      }
+      return sendJson(res, 404, { error: "not_found" });
+    });
+
+    server.listen(port, "0.0.0.0", () => console.log(`resilience-frontend listening on ${port} -> ${backendUrl}`));

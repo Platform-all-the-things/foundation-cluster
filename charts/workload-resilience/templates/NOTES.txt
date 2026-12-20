@@ -1,0 +1,7 @@
+{{ include "workload-resilience.fullname" . }} installed in namespace {{ .Release.Namespace }}.
+Frontend Service: {{ include "workload-resilience.fullname" . }}:{{ .Values.service.port }}
+Backend Dependency Service: {{ include "workload-resilience.fullname" . }}-backend:{{ .Values.backend.servicePort }}
+{{- if .Values.autoscaling.enabled }}
+HPA: minReplicas={{ .Values.autoscaling.minReplicas }}, maxReplicas={{ .Values.autoscaling.maxReplicas }}, targetCPU={{ .Values.autoscaling.targetCPUUtilizationPercentage }}%
+{{- end }}
+Run `helm test {{ .Release.Name }} -n {{ .Release.Namespace }}` to verify.
