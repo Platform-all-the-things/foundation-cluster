@@ -1,0 +1,66 @@
+global:
+  cloud:
+    provider: ""
+    region: ""
+    nodeSelector: {}
+    tolerations: []
+  environment: ""
+  org:
+    profile: foundation
+    owner: platform-foundation
+    repo: foundation-cluster
+
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 1
+
+# Multi-arch (amd64 and arm64) Node 22 Alpine image, pinned by OCI index digest.
+image:
+  repository: docker.io/library/node
+  tag: "22-alpine"
+  digest: "sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400"
+
+containerPort: 8080
+
+podSecurityContext:
+  runAsUser: 1000
+  fsGroup: 1000
+
+serviceAccount:
+  create: true
+  name: ""
+  automountToken: false
+
+service:
+  type: ClusterIP
+  port: 80
+
+resources:
+  requests:
+    cpu: 25m
+    memory: 48Mi
+  limits:
+    cpu: 250m
+    memory: 128Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 1
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 40
+  scaleUpStabilizationSeconds: 0
+  scaleDownStabilizationSeconds: 60
+
+backend:
+  replicaCount: 1
+  containerPort: 8081
+  servicePort: 8081
+  probeTimeoutMs: 1200
+  resources:
+    requests:
+      cpu: 15m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 96Mi

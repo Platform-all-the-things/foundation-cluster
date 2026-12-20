@@ -1,0 +1,9 @@
+global:
+  environment: staging
+replicaCount: 2
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 60
+  scaleUpStabilizationSeconds: 15

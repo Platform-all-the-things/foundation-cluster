@@ -1,0 +1,12 @@
+apiVersion: v2
+name: workload-resilience
+description: HorizontalPodAutoscaler values and backend-dependency degrade-to-manual failover drill chart for kind and cloud tiers (capability row 7.2).
+type: application
+version: 0.1.0
+appVersion: "22-alpine"
+home: https://github.com/Platform-all-the-things/foundation-cluster
+sources:
+  - https://github.com/Platform-all-the-things/foundation-cluster
+annotations:
+  org.profile: foundation
+  org.owner: platform-foundation
