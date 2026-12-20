@@ -1,0 +1,95 @@
+# Two plain test pods, no kagent: "summarizer" (granted fetch) and "intruder" (granted nothing).
+# Each pod mounts the SPIFFE CSI socket; spiffe-helper writes the SVID to /certs; curl uses it for mTLS.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: spiffe-helper-conf
+  namespace: tooling-agents
+data:
+  helper.conf: |
+    agent_address = "/spiffe-workload-api/spire-agent.sock"
+    cert_dir = "/certs"
+    svid_file_name = "svid.pem"
+    svid_key_file_name = "svid_key.pem"
+    svid_bundle_file_name = "svid_bundle.pem"
+    daemon_mode = true
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: summarizer, namespace: tooling-agents }
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: intruder, namespace: tooling-agents }
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: client-summarizer
+  namespace: tooling-agents
+  labels: { platform.test/spiffe-client: "true", org.profile: tooling, org.owner: platform-foundation, org.repo: foundation-cluster }
+spec:
+  serviceAccountName: summarizer
+  automountServiceAccountToken: false
+  securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: { type: RuntimeDefault } }
+  containers:
+    - name: spiffe-helper
+      image: ghcr.io/spiffe/spiffe-helper:0.12.4@sha256:8c63bb63f61c00ab79080fd7dea80cecb47558989c2b8d84f6a6d0dc7a1fba32
+      args: ["-config", "/etc/spiffe-helper/helper.conf"]
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+      resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { cpu: 100m, memory: 64Mi } }
+      volumeMounts:
+        - { name: spiffe-workload-api, mountPath: /spiffe-workload-api, readOnly: true }
+        - { name: certs, mountPath: /certs }
+        - { name: helper-conf, mountPath: /etc/spiffe-helper, readOnly: true }
+    - name: curl
+      image: docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+      command: ["sleep", "infinity"]
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+      resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { cpu: 100m, memory: 64Mi } }
+      volumeMounts:
+        - { name: certs, mountPath: /certs, readOnly: true }
+  volumes:
+    - name: spiffe-workload-api
+      csi: { driver: csi.spiffe.io, readOnly: true }
+    - name: certs
+      emptyDir: { sizeLimit: 8Mi }
+    - name: helper-conf
+      configMap: { name: spiffe-helper-conf }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: client-intruder
+  namespace: tooling-agents
+  labels: { platform.test/spiffe-client: "true", org.profile: tooling, org.owner: platform-foundation, org.repo: foundation-cluster }
+spec:
+  serviceAccountName: intruder
+  automountServiceAccountToken: false
+  securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: { type: RuntimeDefault } }
+  containers:
+    - name: spiffe-helper
+      image: ghcr.io/spiffe/spiffe-helper:0.12.4@sha256:8c63bb63f61c00ab79080fd7dea80cecb47558989c2b8d84f6a6d0dc7a1fba32
+      args: ["-config", "/etc/spiffe-helper/helper.conf"]
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+      resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { cpu: 100m, memory: 64Mi } }
+      volumeMounts:
+        - { name: spiffe-workload-api, mountPath: /spiffe-workload-api, readOnly: true }
+        - { name: certs, mountPath: /certs }
+        - { name: helper-conf, mountPath: /etc/spiffe-helper, readOnly: true }
+    - name: curl
+      image: docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+      command: ["sleep", "infinity"]
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+      resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { cpu: 100m, memory: 64Mi } }
+      volumeMounts:
+        - { name: certs, mountPath: /certs, readOnly: true }
+  volumes:
+    - name: spiffe-workload-api
+      csi: { driver: csi.spiffe.io, readOnly: true }
+    - name: certs
+      emptyDir: { sizeLimit: 8Mi }
+    - name: helper-conf
+      configMap: { name: spiffe-helper-conf }
