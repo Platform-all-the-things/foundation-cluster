@@ -11,9 +11,11 @@ PROFILE = {
     "residency": {"enforce": True, "allowed_regions": {"gke": ["asia-southeast1"]}},
     "availability": {"multi_zone_database": True, "rto_minutes": {"production": 60}, "rpo_minutes": {"production": 5}},
     "keys": {"customer_managed": "required", "max_rotation_days": 365},
+    "retention": {"audit_days_min": 365, "personal_data_days_max": 730},
 }
 FACTS = {"global": {"cloud": {"region": "asia-southeast1", "keys": {"customerManaged": True, "rotationDays": 180},
-                                "database": {"multiZone": True, "rpoMinutes": 5, "rtoMinutes": 30}}}}
+                                "database": {"multiZone": True, "rpoMinutes": 5, "rtoMinutes": 30}},
+                   "data": {"retention": {"auditDays": 730, "personalDataDays": 365}}}}
 
 
 def run(profile=PROFILE, facts=FACTS, tier="production", provider="gke"):
@@ -52,6 +54,19 @@ class Checks(unittest.TestCase):
     def test_cmk_off_and_rotation(self):
         self.assertTrue(any(p.startswith("KEYS_CMK") for p in run(facts=mod(["global", "cloud", "keys", "customerManaged"], False))))
         self.assertTrue(any(p.startswith("KEY_ROTATION") for p in run(facts=mod(["global", "cloud", "keys", "rotationDays"], 900))))
+
+    def test_retention(self):
+        self.assertTrue(any(p.startswith("RETENTION_AUDIT") for p in run(facts=mod(["global", "data", "retention", "auditDays"], 30))))
+        self.assertTrue(any(p.startswith("RETENTION_AUDIT") for p in run(facts=mod(["global", "data", "retention", "auditDays"], None))))
+        self.assertTrue(any(p.startswith("RETENTION_PERSONAL_DATA") for p in run(facts=mod(["global", "data", "retention", "personalDataDays"], 3650))))
+        self.assertTrue(any(p.startswith("RETENTION_PERSONAL_DATA") for p in run(facts=mod(["global", "data", "retention", "personalDataDays"], None))))
+
+    def test_retention_exception_and_invalid_profile(self):
+        ok = {"rule": "RETENTION_PERSONAL_DATA", "reason": "legal hold", "approved_by": "dpo", "expires": "2027-03-01"}
+        f = mod(["global", "data", "retention", "personalDataDays"], 3650)
+        self.assertEqual(run(dict(PROFILE, exceptions=[ok]), f), [])
+        with self.assertRaises(SystemExit):
+            cc.load_profile_from({"version": 1, "name": "x", "retention": {"audit_days_min": 0}})
 
     def test_local_exempt(self):
         self.assertEqual(run(facts={"global": {}}, tier="local"), [])

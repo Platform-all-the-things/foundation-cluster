@@ -15,3 +15,7 @@ keys:
   customer_managed: required
   max_rotation_days: 365
 exceptions: []
+
+retention:
+  audit_days_min: 365
+  personal_data_days_max: 730

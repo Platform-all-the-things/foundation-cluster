@@ -4,6 +4,10 @@
 global:
   org:
     owner: acme-platform
+  data:
+    retention:
+      auditDays: 730
+      personalDataDays: 365
   cloud:
     provider: eks
     region: ap-southeast-1
