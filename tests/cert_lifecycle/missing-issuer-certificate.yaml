@@ -1,0 +1,18 @@
+# Negative fixture for A5 certificate lifecycle harness:
+# References a non-existent Issuer so cert-manager refuses to issue a secret
+# and rotation checks fail loudly.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: gateway-tls-missing-issuer-cert
+spec:
+  secretName: gateway-tls-missing-issuer-tls
+  duration: 24h
+  renewBefore: 1h
+  commonName: missing-issuer.local.invalid
+  dnsNames:
+    - missing-issuer.local.invalid
+  issuerRef:
+    name: does-not-exist-issuer
+    kind: Issuer
+    group: cert-manager.io
