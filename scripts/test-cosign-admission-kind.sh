@@ -50,7 +50,7 @@ sign a noaibom "$D_NOAIBOM"; attest a noaibom "$D_NOAIBOM" "$SBOM_TYPE" "$T/sbom
 echo "ok   images pushed, signed and attested as intended"
 
 # 4. Policy rendered from data (key mode, with this test's own registry and key), not from a template with values inside.
-printf '{"allowed_registries": ["%s"]}' "${REG_IN%:*}" >"$T/registries.json"
+printf '{"allowed_registries": ["%s"]}' "$REG_IN" >"$T/registries.json"
 python3 scripts/render_admission.py kyverno --registries "$T/registries.json" --mode key --pubkey-file "$T/a.pub" --governed-registry "$REG_IN" >"$T/policy.yaml"
 kubectl apply -f "$T/policy.yaml"
 kubectl wait --for=condition=Ready clusterpolicy/verify-release-images --timeout=120s
