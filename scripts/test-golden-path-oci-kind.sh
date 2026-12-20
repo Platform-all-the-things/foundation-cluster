@@ -70,6 +70,7 @@ fi
 echo "OK (negative 1): modified vendored platform-service copy refused"
 
 echo "=== 7. Negative test 2: Chart.yaml using file:// vendored path must fail OCI check ==="
+mkdir -p "$WORK_DIR/bad-file-dep"
 BAD_CHART_DIR="$WORK_DIR/bad-file-dep/demo-bad-svc"
 cp -R "$SVC_DIR" "$BAD_CHART_DIR"
 sed -i 's|oci://127.0.0.1:5000/charts|file://../platform-service|g' "$BAD_CHART_DIR/Chart.yaml"
@@ -80,6 +81,7 @@ fi
 echo "OK (negative 2): file:// vendored dependency refused"
 
 echo "=== 8. Negative test 3: tampered OCI tarball in charts/ must fail drift check ==="
+mkdir -p "$WORK_DIR/tampered-tgz"
 TAMPER_DIR="$WORK_DIR/tampered-tgz/demo-tamper-svc"
 cp -R "$SVC_DIR" "$TAMPER_DIR"
 mkdir -p "$WORK_DIR/repack"
