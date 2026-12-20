@@ -2,7 +2,7 @@
 # enforced by the gateway (key = x-agent-id header). Test fixture only.
 apiVersion: v1
 kind: ConfigMap
-metadata: {name: echo-code, namespace: gateway}
+metadata: {name: echo-code, namespace: tooling-agents}
 data:
   echo.mjs: |
     import http from 'node:http';
@@ -10,7 +10,7 @@ data:
 ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: echo, namespace: gateway}
+metadata: {name: echo, namespace: tooling-agents}
 spec:
   replicas: 1
   selector: {matchLabels: {app: echo}}
@@ -28,14 +28,14 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: echo, namespace: gateway}
+metadata: {name: echo, namespace: tooling-agents}
 spec:
   selector: {app: echo}
   ports: [{port: 8080, targetPort: 8080}]
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
-metadata: {name: echo, namespace: gateway}
+metadata: {name: echo, namespace: tooling-agents}
 spec:
   parentRefs: [{name: agents-gw}]
   rules:
@@ -43,7 +43,7 @@ spec:
 ---
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayPolicy
-metadata: {name: per-agent-quota, namespace: gateway}
+metadata: {name: per-agent-quota, namespace: tooling-agents}
 spec:
   targetRefs:
     - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: echo}
