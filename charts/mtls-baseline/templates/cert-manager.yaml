@@ -1,0 +1,91 @@
+{{- if and .Values.mtls.enabled .Values.certManager.enabled }}
+{{- $fullname := include "mtls-baseline.fullname" . -}}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $fullname }}-bootstrap
+  labels:
+    {{- include "mtls-baseline.labels" . | nindent 4 }}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $fullname }}-ca
+  labels:
+    {{- include "mtls-baseline.labels" . | nindent 4 }}
+spec:
+  isCA: true
+  commonName: {{ .Values.certManager.caCommonName | quote }}
+  secretName: {{ $fullname }}-ca-tls
+  duration: {{ .Values.certManager.caDuration | quote }}
+  renewBefore: {{ .Values.certManager.caRenewBefore | quote }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: {{ $fullname }}-bootstrap
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $fullname }}-ca
+  labels:
+    {{- include "mtls-baseline.labels" . | nindent 4 }}
+spec:
+  ca:
+    secretName: {{ $fullname }}-ca-tls
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $fullname }}-server
+  labels:
+    {{- include "mtls-baseline.labels" . | nindent 4 }}
+spec:
+  secretName: {{ include "mtls-baseline.serverSecretName" . }}
+  commonName: {{ printf "%s.%s.svc.cluster.local" $fullname .Release.Namespace | quote }}
+  dnsNames:
+    - {{ $fullname | quote }}
+    - {{ printf "%s.%s" $fullname .Release.Namespace | quote }}
+    - {{ printf "%s.%s.svc" $fullname .Release.Namespace | quote }}
+    - {{ printf "%s.%s.svc.cluster.local" $fullname .Release.Namespace | quote }}
+  usages:
+    - server auth
+    - digital signature
+    - key encipherment
+  duration: {{ .Values.certManager.leafDuration | quote }}
+  renewBefore: {{ .Values.certManager.leafRenewBefore | quote }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: {{ $fullname }}-ca
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $fullname }}-client
+  labels:
+    {{- include "mtls-baseline.labels" . | nindent 4 }}
+spec:
+  secretName: {{ include "mtls-baseline.clientSecretName" . }}
+  commonName: {{ .Values.mtls.clientCommonName | quote }}
+  usages:
+    - client auth
+    - digital signature
+  duration: {{ .Values.certManager.leafDuration | quote }}
+  renewBefore: {{ .Values.certManager.leafRenewBefore | quote }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: {{ $fullname }}-ca
+    kind: Issuer
+    group: cert-manager.io
+{{- end }}

@@ -1,0 +1,61 @@
+global:
+  cloud:
+    provider: ""
+    region: ""
+    nodeSelector: {}
+    tolerations: []
+  environment: ""
+  org:
+    profile: foundation
+    owner: platform-foundation
+    repo: foundation-cluster
+
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 1
+
+# Multi-arch (amd64 and arm64) Node 22 Alpine image, pinned by OCI index digest.
+image:
+  repository: docker.io/library/node
+  tag: "22-alpine"
+  digest: "sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400"
+
+podSecurityContext:
+  runAsUser: 1000
+  fsGroup: 1000
+
+serviceAccount:
+  create: true
+  name: ""
+  automountToken: false
+
+service:
+  type: ClusterIP
+  httpPort: 8080
+  mtlsPort: 8443
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 32Mi
+  limits:
+    cpu: 100m
+    memory: 96Mi
+
+# Profile-based mTLS toggle: off for local, on for staging and production.
+mtls:
+  enabled: false
+  minTlsVersion: "TLSv1.2"
+  serverSecretName: ""
+  clientSecretName: ""
+  clientCommonName: "mtls-client.foundation.invalid"
+
+# cert-manager CRDs are rendered only when cert-manager is installed in the cluster.
+certManager:
+  enabled: false
+  caCommonName: "mtls-baseline-ca.foundation.invalid"
+  caDuration: "24h"
+  caRenewBefore: "4h"
+  leafDuration: "12h"
+  leafRenewBefore: "2h"

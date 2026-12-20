@@ -1,0 +1,5 @@
+global:
+  environment: local
+replicaCount: 1
+mtls:
+  enabled: false

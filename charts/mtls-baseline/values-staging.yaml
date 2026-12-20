@@ -1,0 +1,5 @@
+global:
+  environment: staging
+replicaCount: 1
+mtls:
+  enabled: true

@@ -1,0 +1,63 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "mtls-baseline.fullname" . }}-test
+  labels:
+    {{- include "mtls-baseline.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  serviceAccountName: {{ include "mtls-baseline.serviceAccountName" . }}
+  automountServiceAccountToken: {{ .Values.serviceAccount.automountToken }}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: {{ .Values.podSecurityContext.runAsUser }}
+    fsGroup: {{ .Values.podSecurityContext.fsGroup }}
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: mtls-probe
+      image: {{ include "mtls-baseline.image" . }}
+      imagePullPolicy: IfNotPresent
+      command: ["node", "/app/client.mjs"]
+      env:
+        - name: MTLS_ENABLED
+          value: {{ ternary "true" "false" .Values.mtls.enabled | quote }}
+        - name: TARGET_URL
+          value: {{ printf "%s://%s.%s.svc.cluster.local:%s/ping" (ternary "https" "http" .Values.mtls.enabled) (include "mtls-baseline.fullname" .) .Release.Namespace (include "mtls-baseline.servicePort" .) | quote }}
+        {{- if .Values.mtls.enabled }}
+        - name: CA_CERT
+          value: /etc/mtls-client/ca.crt
+        - name: CLIENT_CERT
+          value: /etc/mtls-client/tls.crt
+        - name: CLIENT_KEY
+          value: /etc/mtls-client/tls.key
+        {{- end }}
+      resources:
+        {{- toYaml .Values.resources | nindent 8 }}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+        capabilities:
+          drop: ["ALL"]
+      volumeMounts:
+        - name: app
+          mountPath: /app
+          readOnly: true
+        {{- if .Values.mtls.enabled }}
+        - name: mtls-client-certs
+          mountPath: /etc/mtls-client
+          readOnly: true
+        {{- end }}
+  volumes:
+    - name: app
+      configMap:
+        name: {{ include "mtls-baseline.fullname" . }}-app
+    {{- if .Values.mtls.enabled }}
+    - name: mtls-client-certs
+      secret:
+        secretName: {{ include "mtls-baseline.clientSecretName" . }}
+    {{- end }}

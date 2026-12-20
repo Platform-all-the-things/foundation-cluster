@@ -1,0 +1,90 @@
+{{- include "mtls-baseline.validate" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mtls-baseline.fullname" . }}
+  labels:
+    {{- include "mtls-baseline.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "mtls-baseline.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "mtls-baseline.labels" . | nindent 8 }}
+        {{- include "mtls-baseline.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "mtls-baseline.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountToken }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.podSecurityContext.runAsUser }}
+        fsGroup: {{ .Values.podSecurityContext.fsGroup }}
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.global.cloud.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.global.cloud.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: server
+          image: {{ include "mtls-baseline.image" . }}
+          imagePullPolicy: IfNotPresent
+          command: ["node", "/app/server.mjs"]
+          env:
+            - name: MTLS_ENABLED
+              value: {{ ternary "true" "false" .Values.mtls.enabled | quote }}
+            - name: PORT
+              value: {{ include "mtls-baseline.servicePort" . | quote }}
+            - name: MIN_TLS_VERSION
+              value: {{ .Values.mtls.minTlsVersion | quote }}
+            {{- if .Values.mtls.enabled }}
+            - name: MTLS_CERT_DIR
+              value: /etc/mtls
+            {{- end }}
+          ports:
+            - name: {{ ternary "https-mtls" "http" .Values.mtls.enabled }}
+              containerPort: {{ include "mtls-baseline.servicePort" . }}
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: {{ ternary "https-mtls" "http" .Values.mtls.enabled }}
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: {{ ternary "https-mtls" "http" .Values.mtls.enabled }}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: app
+              mountPath: /app
+              readOnly: true
+            {{- if .Values.mtls.enabled }}
+            - name: mtls-certs
+              mountPath: /etc/mtls
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: app
+          configMap:
+            name: {{ include "mtls-baseline.fullname" . }}-app
+        {{- if .Values.mtls.enabled }}
+        - name: mtls-certs
+          secret:
+            secretName: {{ include "mtls-baseline.serverSecretName" . }}
+        {{- end }}
