@@ -4,5 +4,5 @@
   "restore_point": "pre_incident_cut",
   "restore_verified": true,
   "measured_rto_seconds": 120,
-  "measured_rpo_seconds": 125
+  "measured_rpo_seconds": 420
 }
