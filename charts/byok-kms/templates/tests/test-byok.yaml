@@ -1,0 +1,47 @@
+{{- if .Values.localKms.enabled }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "byok-kms.fullname" . }}-test
+  labels:
+    {{- include "byok-kms.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  serviceAccountName: {{ include "byok-kms.serviceAccountName" . }}
+  automountServiceAccountToken: {{ .Values.serviceAccount.automountToken }}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: {{ .Values.podSecurityContext.runAsUser }}
+    fsGroup: {{ .Values.podSecurityContext.fsGroup }}
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: kms-smoke
+      image: {{ include "byok-kms.image" . }}
+      imagePullPolicy: IfNotPresent
+      command: ["node", "/app/kms-smoke.mjs"]
+      env:
+        - name: KMS_URL
+          value: {{ printf "http://%s.%s.svc.cluster.local:%v" (include "byok-kms.fullname" .) .Release.Namespace .Values.service.port | quote }}
+        - name: TEST_KEY_REF
+          value: {{ default "kms://local-dev/postgres-storage" .Values.byok.keys.postgresStorage.keyRef | quote }}
+      resources:
+        {{- toYaml .Values.resources | nindent 8 }}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+        capabilities:
+          drop: ["ALL"]
+      volumeMounts:
+        - name: app
+          mountPath: /app
+          readOnly: true
+  volumes:
+    - name: app
+      configMap:
+        name: {{ include "byok-kms.fullname" . }}-app
+{{- end }}

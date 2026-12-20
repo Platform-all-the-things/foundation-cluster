@@ -1,0 +1,79 @@
+{{- if .Values.localKms.enabled }}
+{{- include "byok-kms.validate" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "byok-kms.fullname" . }}
+  labels:
+    {{- include "byok-kms.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "byok-kms.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "byok-kms.labels" . | nindent 8 }}
+        {{- include "byok-kms.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "byok-kms.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountToken }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.podSecurityContext.runAsUser }}
+        fsGroup: {{ .Values.podSecurityContext.fsGroup }}
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.global.cloud.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.global.cloud.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: local-kms
+          image: {{ include "byok-kms.image" . }}
+          imagePullPolicy: IfNotPresent
+          command: ["node", "/app/kms-server.mjs"]
+          envFrom:
+            - configMapRef:
+                name: {{ include "byok-kms.fullname" . }}-config
+          env:
+            - name: PORT
+              value: {{ .Values.localKms.port | quote }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.localKms.port }}
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: app
+              mountPath: /app
+              readOnly: true
+      volumes:
+        - name: app
+          configMap:
+            name: {{ include "byok-kms.fullname" . }}-app
+{{- end }}

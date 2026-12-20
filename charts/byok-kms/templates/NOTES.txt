@@ -1,0 +1,4 @@
+byok-kms installed in namespace {{ .Release.Namespace }}.
+  BYOK enabled: {{ .Values.byok.enabled }} (provider: {{ .Values.byok.provider }})
+  localKms stand-in enabled: {{ .Values.localKms.enabled }}
+  configMap: {{ include "byok-kms.fullname" . }}-config
