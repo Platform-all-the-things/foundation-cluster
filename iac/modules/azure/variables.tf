@@ -222,14 +222,78 @@ variable "postgres_public_network_access_enabled" {
   }
 }
 
+variable "postgres_multi_zone" {
+  description = "Whether managed PostgreSQL is deployed across multiple availability zones (global.cloud.database.multiZone). Production requires true."
+  type        = bool
+  default     = true
+}
+
 variable "postgres_high_availability_mode" {
-  description = "High availability mode (ZoneRedundant or SameZone). Production requires ZoneRedundant."
+  description = "Optional explicit high availability mode (ZoneRedundant or SameZone). Defaults to ZoneRedundant when postgres_multi_zone is true and SameZone when false. Production requires ZoneRedundant."
   type        = string
-  default     = "ZoneRedundant"
+  default     = null
 
   validation {
-    condition     = contains(["ZoneRedundant", "SameZone"], var.postgres_high_availability_mode)
-    error_message = "postgres_high_availability_mode must be ZoneRedundant or SameZone."
+    condition     = var.postgres_high_availability_mode == null ? true : contains(["ZoneRedundant", "SameZone"], var.postgres_high_availability_mode)
+    error_message = "postgres_high_availability_mode must be null, ZoneRedundant, or SameZone."
+  }
+}
+
+variable "database_rpo_minutes" {
+  description = "Configured Recovery Point Objective in minutes (global.cloud.database.rpoMinutes)."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.database_rpo_minutes >= 1 && floor(var.database_rpo_minutes) == var.database_rpo_minutes
+    error_message = "database_rpo_minutes must be a positive whole number."
+  }
+}
+
+variable "database_rto_minutes" {
+  description = "Configured Recovery Time Objective in minutes (global.cloud.database.rtoMinutes)."
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.database_rto_minutes >= 1 && floor(var.database_rto_minutes) == var.database_rto_minutes
+    error_message = "database_rto_minutes must be a positive whole number."
+  }
+}
+
+variable "tier_rpo_targets_minutes" {
+  description = "Maximum allowed RPO in minutes per deployment tier (aligned with compliance-profile.yaml availability.rpo_minutes)."
+  type        = map(number)
+  default = {
+    staging    = 60
+    production = 5
+  }
+
+  validation {
+    condition = (
+      contains(keys(var.tier_rpo_targets_minutes), "staging") &&
+      contains(keys(var.tier_rpo_targets_minutes), "production") &&
+      alltrue([for _, v in var.tier_rpo_targets_minutes : v >= 1 && floor(v) == v])
+    )
+    error_message = "tier_rpo_targets_minutes must define positive whole-number targets for staging and production."
+  }
+}
+
+variable "tier_rto_targets_minutes" {
+  description = "Maximum allowed RTO in minutes per deployment tier (aligned with compliance-profile.yaml availability.rto_minutes)."
+  type        = map(number)
+  default = {
+    staging    = 240
+    production = 60
+  }
+
+  validation {
+    condition = (
+      contains(keys(var.tier_rto_targets_minutes), "staging") &&
+      contains(keys(var.tier_rto_targets_minutes), "production") &&
+      alltrue([for _, v in var.tier_rto_targets_minutes : v >= 1 && floor(v) == v])
+    )
+    error_message = "tier_rto_targets_minutes must define positive whole-number targets for staging and production."
   }
 }
 

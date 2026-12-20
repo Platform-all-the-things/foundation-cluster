@@ -132,6 +132,52 @@ run "production_plan_valid" {
     condition     = azurerm_storage_account.this.immutability_policy[0].state == "Locked"
     error_message = "production Storage Account must use a Locked immutability policy"
   }
+
+  assert {
+    condition     = output.compliance_facts.global.cloud.database.multiZone == true
+    error_message = "production compliance_facts must expose global.cloud.database.multiZone = true"
+  }
+
+  assert {
+    condition     = output.compliance_facts.global.cloud.database.rpoMinutes == 5
+    error_message = "production compliance_facts must expose global.cloud.database.rpoMinutes = 5"
+  }
+
+  assert {
+    condition     = output.compliance_facts.global.cloud.database.rtoMinutes == 30
+    error_message = "production compliance_facts must expose global.cloud.database.rtoMinutes = 30"
+  }
+}
+
+run "staging_single_zone_plan_valid" {
+  command = plan
+
+  variables {
+    environment          = "staging"
+    postgres_multi_zone  = false
+    database_rpo_minutes = 60
+    database_rto_minutes = 240
+  }
+
+  assert {
+    condition     = azurerm_postgresql_flexible_server.this.high_availability[0].mode == "SameZone"
+    error_message = "staging with postgres_multi_zone = false should derive SameZone HA"
+  }
+
+  assert {
+    condition     = output.compliance_facts.global.cloud.database.multiZone == false
+    error_message = "staging compliance_facts must expose global.cloud.database.multiZone = false"
+  }
+
+  assert {
+    condition     = output.compliance_facts.global.cloud.database.rpoMinutes == 60
+    error_message = "staging compliance_facts must expose global.cloud.database.rpoMinutes = 60"
+  }
+
+  assert {
+    condition     = output.compliance_facts.global.cloud.database.rtoMinutes == 240
+    error_message = "staging compliance_facts must expose global.cloud.database.rtoMinutes = 240"
+  }
 }
 
 # --- Negative tests: public network access ---
@@ -315,5 +361,96 @@ run "neg_refuse_waf_rate_limit_too_low" {
 
   expect_failures = [
     var.waf_rate_limit_per_minute,
+  ]
+}
+
+# --- Negative tests: multi-zone production & RPO/RTO tier targets (row 58) ---
+
+run "neg_refuse_production_multi_zone_false" {
+  command = plan
+
+  variables {
+    environment         = "production"
+    postgres_multi_zone = false
+  }
+
+  expect_failures = [
+    azurerm_postgresql_flexible_server.this,
+  ]
+}
+
+run "neg_refuse_production_rpo_above_target" {
+  command = plan
+
+  variables {
+    environment          = "production"
+    database_rpo_minutes = 10
+  }
+
+  expect_failures = [
+    azurerm_postgresql_flexible_server.this,
+  ]
+}
+
+run "neg_refuse_production_rto_above_target" {
+  command = plan
+
+  variables {
+    environment          = "production"
+    database_rto_minutes = 90
+  }
+
+  expect_failures = [
+    azurerm_postgresql_flexible_server.this,
+  ]
+}
+
+run "neg_refuse_staging_rpo_above_target" {
+  command = plan
+
+  variables {
+    environment          = "staging"
+    database_rpo_minutes = 120
+  }
+
+  expect_failures = [
+    azurerm_postgresql_flexible_server.this,
+  ]
+}
+
+run "neg_refuse_staging_rto_above_target" {
+  command = plan
+
+  variables {
+    environment          = "staging"
+    database_rto_minutes = 300
+  }
+
+  expect_failures = [
+    azurerm_postgresql_flexible_server.this,
+  ]
+}
+
+run "neg_refuse_zero_rpo_minutes" {
+  command = plan
+
+  variables {
+    database_rpo_minutes = 0
+  }
+
+  expect_failures = [
+    var.database_rpo_minutes,
+  ]
+}
+
+run "neg_refuse_zero_rto_minutes" {
+  command = plan
+
+  variables {
+    database_rto_minutes = 0
+  }
+
+  expect_failures = [
+    var.database_rto_minutes,
   ]
 }

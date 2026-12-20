@@ -11,8 +11,13 @@ variable conventions as `iac/modules/managed-postgres` and
   auto-rotating RSA-3072 customer-managed encryption key (CMK).
 - **Managed PostgreSQL Flexible Server:** Private delegated subnet only, Entra
   ID authentication (no static password), TLS enforced
-  (`require_secure_transport = on`), CMK encryption, and `ZoneRedundant` HA
-  (mandatory in `production`).
+  (`require_secure_transport = on`), CMK encryption, `postgres_multi_zone` /
+  `ZoneRedundant` HA (mandatory in `production`), and tier-bounded
+  `database_rpo_minutes` / `database_rto_minutes` targets.
+- **Compliance facts output:** Exposes `compliance_facts` matching
+  `scripts/check_compliance.py` (`global.cloud.database.multiZone`,
+  `global.cloud.database.rpoMinutes`, `global.cloud.database.rtoMinutes`,
+  `global.cloud.region`, and `global.cloud.keys`).
 - **Object storage:** Private-only Azure Storage Account (OAuth only, no shared
   access keys, TLS 1.2), blob versioning, account-level immutability policy
   (>= 30 days, `Locked` in `production`), CMK encryption, and private endpoint.

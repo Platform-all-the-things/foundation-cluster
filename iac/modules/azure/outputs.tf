@@ -62,3 +62,24 @@ output "storage_container_name" {
   description = "Immutable blob container name."
   value       = azurerm_storage_container.audit.name
 }
+
+output "compliance_facts" {
+  description = "Rendered facts structure matching scripts/check_compliance.py (global.cloud.database.{multiZone,rpoMinutes,rtoMinutes}, region, keys)."
+  value = {
+    global = {
+      cloud = {
+        provider = "aks"
+        region   = azurerm_resource_group.this.location
+        keys = {
+          customerManaged = true
+          rotationDays    = 365
+        }
+        database = {
+          multiZone  = local.effective_multi_zone
+          rpoMinutes = var.database_rpo_minutes
+          rtoMinutes = var.database_rto_minutes
+        }
+      }
+    }
+  }
+}
