@@ -1,0 +1,12 @@
+# Negative fixture: points at a ModelConfig that does not exist. kagent must not report it Ready.
+apiVersion: kagent.dev/v1alpha2
+kind: Agent
+metadata:
+  name: broken-agent
+  namespace: tooling-agents
+spec:
+  type: Declarative
+  description: Negative fixture.
+  declarative:
+    modelConfig: does-not-exist
+    systemMessage: unused
