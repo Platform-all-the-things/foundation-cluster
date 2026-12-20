@@ -15,7 +15,7 @@ spec:
     metadata:
       labels:
         {{- include "agent-gateway-policy.labels" . | nindent 8 }}
-        {{- include "agent-gateway-policy.envoySelectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: circuit-breaker
     spec:
       serviceAccountName: {{ include "agent-gateway-policy.serviceAccountName" . }}
       automountServiceAccountToken: {{ .Values.serviceAccount.automountToken | default false }}
