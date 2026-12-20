@@ -30,19 +30,22 @@ ok "SPIRE server and agent running, trust domain $TD"
 kubectl apply -f tests/spiffe/workloads.yaml >/dev/null
 
 job() { # name serviceaccount label(true|false)
-  local labels=""; [ "$3" = true ] && labels="identity: enabled"
+  # A selected pod gets its registration entry a few seconds after it starts, so its first fetch can be too early:
+  # it restarts in place (OnFailure) until the entry exists. An unselected pod never gets one: it must fail once, not loop.
+  local labels="" RESTART=Never BACKOFF=0
+  [ "$3" = true ] && { labels="identity: enabled"; RESTART=OnFailure; BACKOFF=8; }
   kubectl apply -f - >/dev/null <<YAML
 apiVersion: batch/v1
 kind: Job
 metadata: {name: $1, namespace: $NS}
 spec:
-  backoffLimit: 0
+  backoffLimit: ${BACKOFF}
   template:
     metadata:
       labels: {${labels}}
     spec:
       serviceAccountName: $2
-      restartPolicy: Never
+      restartPolicy: ${RESTART}
       containers:
         - name: fetch
           image: $AGENT_IMG
@@ -54,7 +57,7 @@ spec:
 YAML
 }
 wait_job() { # name -> waits for completion either way
-  for i in $(seq 1 60); do
+  for i in $(seq 1 90); do
     s="$(kubectl -n $NS get job "$1" -o jsonpath='{.status.succeeded}{.status.failed}' 2>/dev/null || true)"
     [ -n "$s" ] && return 0; sleep 3
   done; kubectl -n $NS describe job "$1" | tail -20; die "job $1 did not finish"
