@@ -1,0 +1,72 @@
+# Backend (image built from the checkout), agent bridge, and a fake ERP. The agent and stub model come from workflow.yaml.
+apiVersion: v1
+kind: Service
+metadata: {name: fake-erp, namespace: tooling-agents}
+spec: {selector: {app: fake-erp}, ports: [{port: 80, targetPort: 8080}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: fake-erp, namespace: tooling-agents}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: fake-erp}}
+  template:
+    metadata: {labels: {app: fake-erp}}
+    spec:
+      containers:
+        - name: erp
+          image: node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+          command: ["node", "/app/fake-erp.mjs"]
+          readinessProbe: {httpGet: {path: /_stats, port: 8080}, periodSeconds: 2}
+          volumeMounts: [{name: code, mountPath: /app}]
+      volumes: [{name: code, configMap: {name: fake-erp-code}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: agent-bridge, namespace: tooling-agents}
+spec: {selector: {app: agent-bridge}, ports: [{port: 80, targetPort: 8080}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: agent-bridge, namespace: tooling-agents}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: agent-bridge}}
+  template:
+    metadata: {labels: {app: agent-bridge}}
+    spec:
+      containers:
+        - name: bridge
+          image: node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+          command: ["node", "/bridge/bridge.mjs"]
+          env:
+            - {name: KAGENT_A2A_ENDPOINT, value: "http://kagent-controller.tooling-agents.svc:8083/api/a2a/tooling-agents/hold-desk-credit/"}
+            - {name: STAGES, value: "credit"}
+            - {name: TIMEOUT_MS, value: "60000"}
+          readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 2}
+          volumeMounts: [{name: code, mountPath: /bridge}]
+      volumes: [{name: code, configMap: {name: agent-bridge-code}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: hold-desk-backend, namespace: tooling-agents}
+spec: {selector: {app: hold-desk-backend}, ports: [{port: 80, targetPort: 8080}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: hold-desk-backend, namespace: tooling-agents}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: hold-desk-backend}}
+  template:
+    metadata: {labels: {app: hold-desk-backend}}
+    spec:
+      containers:
+        - name: backend
+          image: "@BACKEND_IMAGE@"
+          env:
+            - {name: ERP_URL, value: "http://fake-erp"}
+            - {name: MCP_URL, value: "http://unused-mcp"}
+            - {name: AGENT_URL, value: "http://agent-bridge"}
+            - {name: STAGES, value: "credit"}
+          readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 2}
