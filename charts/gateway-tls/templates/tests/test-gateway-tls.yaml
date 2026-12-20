@@ -1,0 +1,149 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "gateway-tls.fullname" . }}-test
+  labels:
+    {{- include "gateway-tls.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: {{ .Values.podSecurityContext.runAsUser }}
+    fsGroup: {{ .Values.podSecurityContext.fsGroup }}
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: verify
+      image: {{ include "gateway-tls.image" . | quote }}
+      imagePullPolicy: IfNotPresent
+      env:
+        - name: BACKEND_HOST
+          value: {{ include "gateway-tls.fullname" . | quote }}
+        - name: BACKEND_PORT
+          value: {{ .Values.service.port | quote }}
+        - name: GATEWAY_ENABLED
+          value: {{ .Values.gateway.enabled | quote }}
+        - name: GATEWAY_SERVICE
+          value: {{ printf "%s-gw" (include "gateway-tls.fullname" .) | quote }}
+        - name: GATEWAY_PORT
+          value: {{ .Values.gateway.httpsPort | quote }}
+        - name: GATEWAY_HOSTNAME
+          value: {{ .Values.gateway.hostname | quote }}
+        - name: GATEWAY_PATH
+          value: {{ .Values.gateway.routePath | quote }}
+        - name: CERT_ENABLED
+          value: {{ .Values.certManager.enabled | quote }}
+      command:
+        - node
+        - --input-type=module
+        - -e
+        - |
+          import http from "node:http";
+          import https from "node:https";
+          import fs from "node:fs";
+          import { X509Certificate } from "node:crypto";
+
+          function req(mod, opts) {
+            return new Promise((resolve, reject) => {
+              const r = mod.request(opts, (res) => {
+                let data = "";
+                res.on("data", (c) => (data += c));
+                res.on("end", () => resolve({ status: res.statusCode, body: data, socket: res.socket }));
+              });
+              r.on("error", reject);
+              r.setTimeout(5000, () => r.destroy(new Error("request timeout")));
+              r.end();
+            });
+          }
+
+          async function main() {
+            const backend = await req(http, {
+              host: process.env.BACKEND_HOST,
+              port: Number(process.env.BACKEND_PORT),
+              path: "/healthz",
+            });
+            if (backend.status !== 200) {
+              throw new Error(`backend /healthz returned ${backend.status}: ${backend.body}`);
+            }
+            const parsed = JSON.parse(backend.body);
+            if (parsed.status !== "ok") {
+              throw new Error(`unexpected backend payload: ${backend.body}`);
+            }
+            console.log("ok   direct backend /healthz:", backend.body);
+
+            if (process.env.CERT_ENABLED === "true") {
+              const certPem = fs.readFileSync("/etc/tls/tls.crt", "utf8");
+              const x509 = new X509Certificate(certPem);
+              if (!x509.subjectAltName || !x509.subjectAltName.includes(`DNS:${process.env.GATEWAY_HOSTNAME}`)) {
+                throw new Error(`TLS cert SAN missing ${process.env.GATEWAY_HOSTNAME}: ${x509.subjectAltName}`);
+              }
+              if (!x509.verify(x509.publicKey)) {
+                throw new Error("expected self-signed certificate signature to verify against its own public key");
+              }
+              console.log("ok   cert-manager self-signed X.509 certificate verified:", x509.subjectAltName);
+            }
+
+            if (process.env.GATEWAY_ENABLED === "true") {
+              const caPem = fs.readFileSync("/etc/tls/tls.crt", "utf8");
+              let lastErr = null;
+              for (let attempt = 1; attempt <= 15; attempt++) {
+                try {
+                  const res = await req(https, {
+                    host: process.env.GATEWAY_SERVICE,
+                    port: Number(process.env.GATEWAY_PORT),
+                    path: process.env.GATEWAY_PATH,
+                    servername: process.env.GATEWAY_HOSTNAME,
+                    ca: caPem,
+                    headers: { host: process.env.GATEWAY_HOSTNAME },
+                  });
+                  if (res.status !== 200) {
+                    throw new Error(`gateway returned HTTP ${res.status}: ${res.body}`);
+                  }
+                  const gwJson = JSON.parse(res.body);
+                  if (gwJson.service !== "gateway-tls-backend") {
+                    throw new Error(`unexpected gateway response: ${res.body}`);
+                  }
+                  console.log("ok   HTTPS Gateway + HTTPRoute verified:", res.body);
+                  lastErr = null;
+                  break;
+                } catch (err) {
+                  lastErr = err;
+                  await new Promise((r) => setTimeout(r, 2000));
+                }
+              }
+              if (lastErr) throw lastErr;
+            }
+          }
+
+          main().catch((err) => {
+            console.error("FAIL:", err);
+            process.exit(1);
+          });
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: 20m
+          memory: 32Mi
+        limits:
+          cpu: 100m
+          memory: 96Mi
+      {{- if or .Values.certManager.enabled .Values.gateway.enabled }}
+      volumeMounts:
+        - name: tls
+          mountPath: /etc/tls
+          readOnly: true
+      {{- end }}
+  {{- if or .Values.certManager.enabled .Values.gateway.enabled }}
+  volumes:
+    - name: tls
+      secret:
+        secretName: {{ include "gateway-tls.tlsSecretName" . }}
+  {{- end }}

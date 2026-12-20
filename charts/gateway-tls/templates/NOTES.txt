@@ -1,0 +1,11 @@
+{{ include "gateway-tls.fullname" . }} installed in namespace {{ .Release.Namespace }}.
+Test backend Service: {{ include "gateway-tls.fullname" . }}:{{ .Values.service.port }}
+{{- if .Values.certManager.enabled }}
+Self-signed Issuer: {{ include "gateway-tls.issuerName" . }}
+Certificate Secret: {{ include "gateway-tls.tlsSecretName" . }}
+{{- end }}
+{{- if .Values.gateway.enabled }}
+Gateway: {{ include "gateway-tls.fullname" . }}-gw (HTTPS :{{ .Values.gateway.httpsPort }}, host {{ .Values.gateway.hostname }})
+HTTPRoute: {{ include "gateway-tls.fullname" . }}-route ({{ .Values.gateway.routePath }})
+{{- end }}
+Run `helm test {{ .Release.Name }} -n {{ .Release.Namespace }}` to verify.

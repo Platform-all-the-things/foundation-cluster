@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["global", "image", "service", "resources"],
+  "properties": {
+    "global": {
+      "type": "object",
+      "required": ["cloud", "environment", "org"],
+      "properties": {
+        "cloud": {
+          "type": "object",
+          "required": ["provider"],
+          "properties": {
+            "provider": { "type": "string", "enum": ["local", "gke", "aks", "eks"] },
+            "region": { "type": "string" }
+          }
+        },
+        "environment": { "type": "string", "enum": ["local", "staging", "production"] },
+        "org": {
+          "type": "object",
+          "required": ["profile", "owner", "repo"],
+          "properties": {
+            "profile": { "type": "string", "enum": ["release", "foundation", "tooling", "governance", "sandbox"] },
+            "owner": { "type": "string", "minLength": 1 },
+            "repo": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "replicaCount": { "type": "integer", "minimum": 1 },
+    "image": {
+      "type": "object",
+      "required": ["repository", "tag", "digest"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string", "not": { "const": "latest" } },
+        "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }
+      }
+    },
+    "service": {
+      "type": "object",
+      "required": ["type", "port"],
+      "properties": {
+        "type": { "type": "string", "enum": ["ClusterIP"] },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+      }
+    },
+    "certManager": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "issuerName": { "type": "string" },
+        "commonName": { "type": "string", "minLength": 1 },
+        "dnsNames": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 },
+        "secretName": { "type": "string" }
+      }
+    },
+    "gateway": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "gatewayClassName": { "type": "string", "minLength": 1 },
+        "hostname": { "type": "string", "minLength": 1 },
+        "httpsPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "tls": {
+          "type": "object",
+          "properties": {
+            "mode": { "type": "string", "enum": ["Terminate"] },
+            "existingSecretName": { "type": "string" }
+          }
+        },
+        "routePath": { "type": "string", "pattern": "^/" }
+      }
+    }
+  }
+}
