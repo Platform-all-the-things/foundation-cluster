@@ -7,7 +7,7 @@ global:
   environment: ""
   org:
     profile: foundation
-    owner: platform-foundation
+    owner: ""
     repo: foundation-cluster
 
 nameOverride: ""

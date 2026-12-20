@@ -1,7 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft-07/schema#",
   "type": "object",
-  "required": ["global", "storageClass", "namespaces"],
+  "required": [
+    "global",
+    "storageClass",
+    "namespaces"
+  ],
   "properties": {
     "global": {
       "type": "object",
@@ -9,15 +13,37 @@
         "cloud": {
           "type": "object",
           "properties": {
-            "provider": {"type": "string", "enum": ["", "local", "gke", "aks", "eks"]},
-            "region": {"type": "string"},
-            "installable": {"type": "boolean"},
+            "provider": {
+              "type": "string",
+              "enum": [
+                "",
+                "local",
+                "gke",
+                "aks",
+                "eks"
+              ]
+            },
+            "region": {
+              "type": "string"
+            },
+            "installable": {
+              "type": "boolean"
+            },
             "storage": {
               "type": "object",
               "properties": {
-                "provisioner": {"type": "string"},
-                "parameters": {"type": "object", "additionalProperties": {"type": "string"}},
-                "allowVolumeExpansion": {"type": "boolean"}
+                "provisioner": {
+                  "type": "string"
+                },
+                "parameters": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "allowVolumeExpansion": {
+                  "type": "boolean"
+                }
               }
             }
           }
@@ -27,28 +53,59 @@
     "storageClass": {
       "type": "object",
       "properties": {
-        "create": {"type": "boolean"},
-        "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
-        "default": {"type": "boolean"},
-        "reclaimPolicy": {"type": "string", "enum": ["Delete", "Retain"]}
+        "create": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "reclaimPolicy": {
+          "type": "string",
+          "enum": [
+            "Delete",
+            "Retain"
+          ]
+        }
       }
     },
     "namespaces": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "owner"],
+        "required": [
+          "name",
+          "owner"
+        ],
         "properties": {
-          "name": {"type": "string"},
-          "owner": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"}
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          }
         }
-      }
+      },
+      "minItems": 1
     },
     "podSecurity": {
       "type": "object",
       "properties": {
-        "level": {"type": "string", "enum": ["restricted", "baseline", "privileged"]},
-        "version": {"type": "string"}
+        "level": {
+          "type": "string",
+          "enum": [
+            "restricted",
+            "baseline",
+            "privileged"
+          ]
+        },
+        "version": {
+          "type": "string"
+        }
       }
     }
   }

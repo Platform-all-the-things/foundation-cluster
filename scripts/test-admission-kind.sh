@@ -19,11 +19,7 @@ kubectl -n gatekeeper-system rollout status deploy/gatekeeper-controller-manager
 
 kubectl apply -f admission/gatekeeper/template-allowed-images.yaml
 for i in $(seq 1 60); do kubectl get crd k8sallowedimages.constraints.gatekeeper.sh >/dev/null 2>&1 && break; sleep 2; done
-python3 - >"$T/constraint.yaml" <<'PY'
-import json
-regs = json.load(open("policy/allowed-registries.json"))["allowed_registries"]
-print(open("admission/gatekeeper/constraint.yaml.tpl").read().replace("@REGISTRIES@", json.dumps(regs)))
-PY
+python3 scripts/render_admission.py gatekeeper --registries policy/allowed-registries.json >"$T/constraint.yaml"
 # The constraint kind can take a few seconds to be served after its CRD appears.
 for i in $(seq 1 30); do kubectl apply -f "$T/constraint.yaml" >/dev/null 2>&1 && break; sleep 3; done
 kubectl apply -f "$T/constraint.yaml"

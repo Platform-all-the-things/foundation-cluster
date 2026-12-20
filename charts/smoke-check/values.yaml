@@ -9,7 +9,7 @@ global:
   environment: ""         # local | staging | production
   org:
     profile: foundation
-    owner: platform-foundation
+    owner: ""
     repo: foundation-cluster
 
 nameOverride: ""
