@@ -248,3 +248,48 @@ run "neg_refuse_sandbox_profile" {
     var.org_profile,
   ]
 }
+
+# --- Edge protection and private egress ---
+
+run "edge_waf_and_private_endpoints" {
+  command = plan
+
+  assert {
+    condition     = length(aws_wafv2_web_acl.edge) == 1 && aws_wafv2_web_acl.edge[0].scope == "REGIONAL"
+    error_message = "a regional WAF web ACL must be planned by default"
+  }
+
+  assert {
+    condition     = length(aws_vpc_endpoint.interface) == 5 && alltrue([for e in aws_vpc_endpoint.interface : e.private_dns_enabled == true])
+    error_message = "interface endpoints must use private DNS"
+  }
+
+  assert {
+    condition     = length(aws_security_group.private_endpoints.egress) == 0
+    error_message = "the endpoint security group must have no egress rules"
+  }
+}
+
+run "neg_refuse_internet_egress" {
+  command = plan
+
+  variables {
+    allow_internet_egress = true
+  }
+
+  expect_failures = [
+    var.allow_internet_egress,
+  ]
+}
+
+run "neg_refuse_waf_rate_limit_too_low" {
+  command = plan
+
+  variables {
+    waf_rate_limit_per_5min = 10
+  }
+
+  expect_failures = [
+    var.waf_rate_limit_per_5min,
+  ]
+}

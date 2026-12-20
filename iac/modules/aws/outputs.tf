@@ -37,3 +37,8 @@ output "bucket_arn" {
   description = "S3 Object Lock bucket ARN."
   value       = aws_s3_bucket.this.arn
 }
+
+output "waf_web_acl_arn" {
+  description = "Regional WAF web ACL ARN (null when waf_enabled is false)."
+  value       = try(aws_wafv2_web_acl.edge[0].arn, null)
+}
