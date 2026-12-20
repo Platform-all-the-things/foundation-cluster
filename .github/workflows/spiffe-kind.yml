@@ -35,6 +35,6 @@ jobs:
         if: failure()
         run: |
           kubectl get pods -A || true
-          kubectl -n spire-server logs spire-server-0 -c spire-server --tail=80 || true
-          kubectl -n spire-system logs ds/spire-agent --tail=60 || true
+          kubectl -n spire-mgmt logs spire-server-0 -c spire-server --tail=80 || true
+          kubectl -n spire-mgmt logs ds/spire-agent --tail=60 || true
           kubectl get clusterspiffeid -o yaml | head -60 || true

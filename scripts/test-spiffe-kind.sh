@@ -20,11 +20,11 @@ ok "SPIRE charts downloaded, sha256 verified (spire 0.31.1, crds 0.6.1)"
 
 helm upgrade --install spire-crds "$T/spire-crds.tgz" -n spire-mgmt --create-namespace >/dev/null
 helm upgrade --install spire "$T/spire.tgz" -n spire-mgmt \
-  --set global.spire.trustDomain=$TD --set global.spire.clusterName=kind --set global.spire.recommendations.enabled=false --set global.spire.namespaces.create=true \
+  --set global.spire.trustDomain=$TD --set global.spire.clusterName=kind --set global.spire.recommendations.enabled=false \
   --set spire-server.controllerManager.identities.clusterSPIFFEIDs.default.enabled=false \
   --wait --timeout 8m >/dev/null || die "SPIRE did not install"
-kubectl -n spire-server rollout status statefulset/spire-server --timeout=180s >/dev/null || die "spire-server not ready"
-kubectl -n spire-system rollout status daemonset/spire-agent --timeout=180s >/dev/null || die "spire-agent not ready"
+kubectl -n spire-mgmt rollout status statefulset/spire-server --timeout=180s >/dev/null || die "spire-server not ready"
+kubectl -n spire-mgmt rollout status daemonset/spire-agent --timeout=180s >/dev/null || die "spire-agent not ready"
 ok "SPIRE server and agent running, trust domain $TD"
 
 kubectl apply -f tests/spiffe/workloads.yaml >/dev/null
@@ -84,7 +84,7 @@ echo "$out" | grep -qiE "no identity issued|PermissionDenied|no identity" || die
 ok "a pod that is not selected gets no identity"
 
 # The SVID must chain to the trust domain's bundle: the server's own bundle lists the same trust domain.
-kubectl -n spire-server exec spire-server-0 -c spire-server -- /opt/spire/bin/spire-server bundle show -format spiffe | grep -q "keys" || die "no trust bundle"
-kubectl -n spire-server exec spire-server-0 -c spire-server -- /opt/spire/bin/spire-server entry show | grep -q "spiffe://$TD/ns/$NS/sa/agent-a" || die "no registration entry for agent-a"
+kubectl -n spire-mgmt exec spire-server-0 -c spire-server -- /opt/spire/bin/spire-server bundle show -format spiffe | grep -q "keys" || die "no trust bundle"
+kubectl -n spire-mgmt exec spire-server-0 -c spire-server -- /opt/spire/bin/spire-server entry show | grep -q "spiffe://$TD/ns/$NS/sa/agent-a" || die "no registration entry for agent-a"
 ok "registration entries exist for the selected workloads and the trust bundle is published"
 echo "spiffe-kind test: ok"
