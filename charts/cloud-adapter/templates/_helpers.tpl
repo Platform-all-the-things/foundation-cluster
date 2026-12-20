@@ -1,7 +1,7 @@
 {{- define "cloud-adapter.labels" -}}
 {{ include "cloud-adapter.baseLabels" . }}
 org.profile: {{ .Values.global.org.profile }}
-org.owner: {{ .Values.global.org.owner }}
+org.owner: {{ required "global.org.owner is required (owning team): set it in the client config adapter values" .Values.global.org.owner }}
 org.repo: {{ .Values.global.org.repo }}
 {{- end -}}
 

@@ -44,8 +44,17 @@ AGENTGW_VERSION="v1.8.1"
 
 fetch_live_cert() {
   local out="$1"
-  openssl s_client -connect "127.0.0.1:${PF_PORT}" -servername "$HOST" </dev/null 2>/dev/null \
-    | openssl x509 -outform PEM > "$out"
+  # Retried: right after the gateway programs, the data plane can reset the first connections.
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    if openssl s_client -connect "127.0.0.1:${PF_PORT}" -servername "$HOST" </dev/null 2>/dev/null \
+      | openssl x509 -outform PEM > "$out" 2>/dev/null && [ -s "$out" ]; then
+      return 0
+    fi
+    sleep 2
+  done
+  echo "FAIL could not read a certificate from the gateway on port ${PF_PORT}" >&2
+  return 1
 }
 
 echo "==> Step 0: Run certificate verifier unit tests (positive + negative)"
@@ -104,12 +113,22 @@ kubectl -n "$NS" wait --for=condition=Programmed gateway/gateway-tls-gw --timeou
 echo "==> Step 6: Port-forward Gateway and verify initial TLS cert served"
 kubectl -n "$NS" port-forward svc/gateway-tls-gw "${PF_PORT}:8443" >"$TMP/gw-pf.log" 2>&1 &
 PF_PID=$!
-for _ in $(seq 1 30); do
-  if curl -sk --resolve "${HOST}:${PF_PORT}:127.0.0.1" "https://${HOST}:${PF_PORT}/api/ping" >/dev/null 2>&1; then
-    break
+# Warm-up: the gateway must answer 200 before the test starts. A dead port-forward is restarted, and a gateway that never answers fails here with its logs.
+WARM=0
+for _ in $(seq 1 90); do
+  code="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 3 --resolve "${HOST}:${PF_PORT}:127.0.0.1" "https://${HOST}:${PF_PORT}/api/ping" 2>/dev/null || true)"
+  if [ "$code" = "200" ]; then WARM=1; break; fi
+  if ! kill -0 "$PF_PID" 2>/dev/null; then
+    kubectl -n "$NS" port-forward svc/gateway-tls-gw "${PF_PORT}:8443" >"$TMP/gw-pf.log" 2>&1 &
+    PF_PID=$!
   fi
   sleep 1
 done
+if [ "$WARM" != 1 ]; then
+  echo "FAIL gateway did not answer 200 within 90s (last status ${code:-none})" >&2
+  cat "$TMP/gw-pf.log" >&2 || true
+  exit 1
+fi
 
 fetch_live_cert "$TMP/cert-before.pem"
 BEFORE_JSON="$(python3 scripts/verify_tls_cert.py --cert "$TMP/cert-before.pem" --expected-san "$HOST")"
