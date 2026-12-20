@@ -1,0 +1,58 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "workload-resilience.fullname" . }}-test
+  labels:
+    {{- include "workload-resilience.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: {{ .Values.podSecurityContext.runAsUser }}
+    fsGroup: {{ .Values.podSecurityContext.fsGroup }}
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: verify
+      image: {{ include "workload-resilience.image" . | quote }}
+      imagePullPolicy: IfNotPresent
+      env:
+        - name: FRONT_URL
+          value: {{ printf "http://%s:%v" (include "workload-resilience.fullname" .) .Values.service.port | quote }}
+        - name: BACKEND_URL
+          value: {{ printf "http://%s-backend:%v" (include "workload-resilience.fullname" .) .Values.backend.servicePort | quote }}
+      command:
+        - node
+        - --input-type=module
+        - -e
+        - |
+          async function getJson(url) {
+            const res = await fetch(url);
+            const data = await res.json();
+            return { status: res.status, data };
+          }
+          const b = await getJson(`${process.env.BACKEND_URL}/healthz`);
+          if (b.status !== 200 || b.data.status !== "ok") throw new Error(`backend unhealthy: ${JSON.stringify(b)}`);
+          const l = await getJson(`${process.env.FRONT_URL}/livez`);
+          if (l.status !== 200 || l.data.status !== "alive") throw new Error(`livez failed: ${JSON.stringify(l)}`);
+          const r = await getJson(`${process.env.FRONT_URL}/readyz`);
+          if (r.status !== 200 || r.data.mode !== "normal") throw new Error(`readyz failed: ${JSON.stringify(r)}`);
+          const w = await getJson(`${process.env.FRONT_URL}/api/work?ms=20`);
+          if (w.status !== 200 || w.data.status !== "ok") throw new Error(`work failed: ${JSON.stringify(w)}`);
+          console.log("ok   workload-resilience helm test:", { backend: b.data, readyz: r.data, work: w.data });
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: 15m
+          memory: 32Mi
+        limits:
+          cpu: 100m
+          memory: 96Mi

@@ -1,0 +1,9 @@
+global:
+  environment: production
+replicaCount: 2
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 60
+  scaleUpStabilizationSeconds: 30

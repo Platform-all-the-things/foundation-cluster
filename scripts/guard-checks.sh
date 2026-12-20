@@ -41,5 +41,15 @@ pg_prod_fail "postgres: external, no admin, no creds" --set external.adminSecret
 pg_prod_fail "postgres: unknown mode"                 --set mode=sidecar
 if helm template ok charts/shared-postgres -f adapters/gke/values.yaml -f charts/shared-postgres/values-production.yaml | grep -q "kind: StatefulSet"; then echo "FAIL guard     external mode rendered a StatefulSet"; fail=1; else echo "ok   guard     external mode renders no StatefulSet"; fi
 if helm template ok charts/shared-postgres -f adapters/gke/values.yaml -f charts/shared-postgres/values-production.yaml | grep -q "sslmode=require"; then echo "ok   guard     external connection strings require TLS"; else echo "FAIL guard     external connection strings lack sslmode=require"; fail=1; fi
+# Network baseline: default deny cannot be switched off above local.
+nb_fail() {
+  local why="$1"; shift
+  if helm template neg charts/network-baseline "$@" >/dev/null 2>&1; then echo "FAIL guard     $why (rendered, should be refused)"; fail=1
+  else echo "ok   guard     $why"; fi
+}
+nb_fail "netpol: production without egress deny"  --set global.environment=production --set defaultDeny.egress=false
+nb_fail "netpol: staging without ingress deny"    --set global.environment=staging --set defaultDeny.ingress=false
+nb_fail "netpol: allow rule without a port"       --set global.environment=local --set 'allows[0].name=x' --set 'allows[0].server.a=b' --set 'allows[0].client.a=c'
+if helm template ok charts/network-baseline --set global.environment=local --set defaultDeny.egress=false >/dev/null 2>&1; then echo "ok   guard     netpol: local may relax default deny"; else echo "FAIL guard     netpol: local relax refused"; fail=1; fi
 echo "guard-checks: $([ $fail = 0 ] && echo ok || echo FAIL)"
 exit $fail

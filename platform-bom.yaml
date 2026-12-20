@@ -43,6 +43,9 @@ charts:
       repository: docker.io/library/node
       tag: "22-alpine"
       digest: sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+  network-baseline:
+    version: "0.1.0"
+    appVersion: "1.0.0"
   platform-service:
     version: "0.1.0"
   shared-postgres:
@@ -59,6 +62,13 @@ charts:
       repository: docker.io/nginxinc/nginx-unprivileged
       tag: "1.29-alpine"
       digest: sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+  workload-resilience:
+    version: "0.1.0"
+    appVersion: "22-alpine"
+    image:
+      repository: docker.io/library/node
+      tag: "22-alpine"
+      digest: sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
 
 agentLayer:
   gateway-api-crds:

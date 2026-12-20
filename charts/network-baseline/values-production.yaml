@@ -1,0 +1,6 @@
+# Default deny is mandatory here; the chart refuses to render with it switched off.
+global:
+  environment: production
+defaultDeny:
+  ingress: true
+  egress: true
