@@ -17,6 +17,16 @@ jobs:
       kind-install: true
       extra-check: scripts/guard-checks.sh
 
+  admission-render-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m pip install --user "pyyaml==6.0.3"
+          python3 -m unittest tests/admission/test_render_admission.py
+
   # The same charts, another client: owner and namespaces come from the sample client config, not from the core.
   charts-sample-client:
     uses: Platform-all-the-things/governance-org/.github/workflows/helm-chart-ci.yml@main

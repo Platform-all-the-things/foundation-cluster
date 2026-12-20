@@ -49,21 +49,9 @@ sign b otherkey "$D_OTHERKEY"; attest b otherkey "$D_OTHERKEY" "$SBOM_TYPE" "$T/
 sign a noaibom "$D_NOAIBOM"; attest a noaibom "$D_NOAIBOM" "$SBOM_TYPE" "$T/sbom.json"
 echo "ok   images pushed, signed and attested as intended"
 
-# 4. Policy with the release public key.
-python3 - "$T/a.pub" "$REG_IN" >"$T/policy.yaml" <<'PY'
-import sys
-pub = open(sys.argv[1]).read().strip().splitlines()
-tpl = open("admission/kyverno/verify-images.yaml.tpl").read()
-out, prev = [], ""
-for line in tpl.splitlines():
-    if line.strip() == "@PUBKEY@":   # block scalar content: two spaces deeper than the `publicKeys: |-` line
-        indent = " " * (len(prev) - len(prev.lstrip()) + 2)
-        out.extend(indent + l for l in pub)
-    else:
-        out.append(line.replace("@REGISTRY@", sys.argv[2]))
-        prev = line
-print("\n".join(out))
-PY
+# 4. Policy rendered from data (key mode, with this test's own registry and key), not from a template with values inside.
+printf '{"allowed_registries": ["%s"]}' "${REG_IN%:*}" >"$T/registries.json"
+python3 scripts/render_admission.py kyverno --registries "$T/registries.json" --mode key --pubkey-file "$T/a.pub" --governed-registry "$REG_IN" >"$T/policy.yaml"
 kubectl apply -f "$T/policy.yaml"
 kubectl wait --for=condition=Ready clusterpolicy/verify-release-images --timeout=120s
 sleep 10
