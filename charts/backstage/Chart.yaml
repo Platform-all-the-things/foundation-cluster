@@ -1,10 +1,16 @@
 apiVersion: v2
 name: backstage
-description: Real upstream Backstage developer portal hosting the platform catalog and golden-path scaffolder template.
+description: Real upstream Backstage developer portal hosting the platform catalog and golden-path scaffolder template. Built on the platform-service library.
 type: application
 version: 0.2.0
 appVersion: "1.55.2"
+home: https://github.com/Platform-all-the-things/foundation-cluster
+sources:
+  - https://github.com/Platform-all-the-things/foundation-cluster
 dependencies:
   - name: platform-service
     version: 0.1.0
     repository: file://../platform-service
+annotations:
+  org.profile: foundation
+  org.owner: platform-foundation
