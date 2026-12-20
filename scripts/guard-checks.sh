@@ -18,6 +18,19 @@ expect_fail "unpinned image"             -f adapters/local/values.yaml -f charts
 expect_fail "sandbox to staging"         -f adapters/gke/values.yaml -f charts/smoke-check/values-staging.yaml --set global.org.profile=sandbox
 expect_fail "open LB without allowlist"  -f adapters/gke/values.yaml -f charts/smoke-check/values-staging.yaml --set service.type=LoadBalancer --set service.internal=false
 if helm template neg charts/cloud-adapter -f adapters/local/values.yaml --set "namespaces[0].name=Bad_Name" --set "namespaces[0].owner=x" >/dev/null 2>&1; then echo "FAIL guard     bad namespace name"; fail=1; else echo "ok   guard     bad namespace name"; fi
+# Client config is input: the core has no owner or namespace list of its own.
+if helm template neg charts/smoke-check -f adapters/local/values.yaml -f charts/smoke-check/values-local.yaml --set global.org.owner= >/dev/null 2>&1; then echo "FAIL guard     core chart rendered without an org owner"; fail=1; else echo "ok   guard     no org owner is refused"; fi
+if helm template neg charts/cloud-adapter -f adapters/local/values.yaml --set global.org.owner= >/dev/null 2>&1; then echo "FAIL guard     cloud-adapter rendered without an org owner"; fail=1; else echo "ok   guard     cloud-adapter without owner is refused"; fi
+if helm template neg charts/cloud-adapter --set global.cloud.provider=local --set global.cloud.region=local --set global.org.owner=acme >/dev/null 2>&1; then echo "FAIL guard     cloud-adapter rendered without namespaces"; fail=1; else echo "ok   guard     no namespace list is refused"; fi
+if helm template neg charts/cloud-adapter -f clients/sample/adapters/local/values.yaml | grep -q "name: acme-\|org.owner: acme-orders"; then echo "ok   render    sample client namespaces and owner reach the cluster resources"; else echo "FAIL render    sample client config not applied"; fail=1; fi
+python3 - <<'PY' || fail=1
+import yaml
+lists = {p: yaml.safe_load(open(f"adapters/{p}/values.yaml"))["namespaces"] for p in ("local", "gke", "aks", "eks")}
+owners = {p: yaml.safe_load(open(f"adapters/{p}/values.yaml"))["global"]["org"]["owner"] for p in lists}
+bad = [p for p in lists if lists[p] != lists["local"] or owners[p] != owners["local"]]
+print("ok   drift     all adapters carry the same namespaces and owner" if not bad else f"FAIL drift     adapters differ from local: {bad}")
+raise SystemExit(1 if bad else 0)
+PY
 helm dependency build charts/shared-postgres >/dev/null
 pg_fail() {
   local why="$1"; shift
