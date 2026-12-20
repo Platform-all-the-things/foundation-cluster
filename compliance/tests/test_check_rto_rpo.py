@@ -1,4 +1,4 @@
-"""Unit tests for policy/compliance/rto-rpo.schema.json and scripts/check_rto_rpo.py."""
+"""Unit tests for compliance/schema/rto-rpo.schema.json and compliance/check_rto_rpo.py."""
 
 from __future__ import annotations
 
@@ -10,14 +10,15 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "compliance"))
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import check_rto_rpo  # noqa: E402
 import pitr_manifest  # noqa: E402
 
-SCHEMA_PATH = REPO_ROOT / "policy" / "compliance" / "rto-rpo.schema.json"
-TARGETS_PATH = REPO_ROOT / "policy" / "compliance" / "rto-rpo.targets.json"
-FIXTURES = REPO_ROOT / "tests" / "availability" / "fixtures"
+SCHEMA_PATH = REPO_ROOT / "compliance" / "schema" / "rto-rpo.schema.json"
+TARGETS_PATH = REPO_ROOT / "compliance" / "profiles" / "rto-rpo.targets.json"
+FIXTURES = REPO_ROOT / "compliance" / "tests" / "fixtures"
 
 
 class TestAvailabilityTargets(unittest.TestCase):
