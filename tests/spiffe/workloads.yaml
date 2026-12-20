@@ -1,0 +1,22 @@
+# Two service accounts and a custom ClusterSPIFFEID that issues identities only to pods labelled identity=enabled.
+apiVersion: v1
+kind: Namespace
+metadata: {name: release-spiffe-demo}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: agent-a, namespace: release-spiffe-demo}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: agent-b, namespace: release-spiffe-demo}
+---
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata: {name: demo-workloads}
+spec:
+  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+  podSelector:
+    matchLabels: {identity: enabled}
+  namespaceSelector:
+    matchLabels: {kubernetes.io/metadata.name: release-spiffe-demo}
