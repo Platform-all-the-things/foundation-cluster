@@ -1,0 +1,16 @@
+apiVersion: v2
+name: __SERVICE_NAME__
+description: Golden-path service chart consuming platform-service from an OCI registry (no vendored copy).
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/Platform-all-the-things/__REPO_NAME__
+sources:
+  - https://github.com/Platform-all-the-things/__REPO_NAME__
+dependencies:
+  - name: platform-service
+    version: "0.1.0"
+    repository: "__CHART_REPO__"
+annotations:
+  org.profile: __ORG_PROFILE__
+  org.owner: __ORG_OWNER__

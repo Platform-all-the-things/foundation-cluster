@@ -1,0 +1,44 @@
+name: golden-path-oci-kind
+
+on:
+  pull_request:
+    paths:
+      - charts/platform-service/**
+      - templates/golden-path-service/**
+      - scripts/scaffold-service.sh
+      - scripts/check-platform-service-drift.sh
+      - scripts/test-golden-path-oci-kind.sh
+      - .github/workflows/golden-path-oci-kind.yml
+  push:
+    branches: [main]
+    paths:
+      - charts/platform-service/**
+      - templates/golden-path-service/**
+      - scripts/scaffold-service.sh
+      - scripts/check-platform-service-drift.sh
+      - scripts/test-golden-path-oci-kind.sh
+
+permissions:
+  contents: read
+
+jobs:
+  golden-path-oci-kind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: golden-path-oci
+      - name: Scaffold unvendored service from local OCI registry, install on kind, and run drift negatives
+        run: bash scripts/test-golden-path-oci-kind.sh
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get pods -A || true
+          kubectl -n golden-path-oci-test describe pods || true
