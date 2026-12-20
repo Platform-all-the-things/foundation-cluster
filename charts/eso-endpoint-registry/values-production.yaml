@@ -1,0 +1,52 @@
+global:
+  environment: production
+
+eso:
+  enabled: false
+  provider: kubernetes
+  fakeData: []
+
+endpointRegistry:
+  endpoints:
+    hold-desk-frontend:
+      url: https://hold-desk.prod.internal.invalid
+      owner: frontend
+      tier: frontend
+    hold-desk-backend:
+      url: https://hold-desk-api.prod.internal.invalid
+      owner: backend
+      tier: backend
+    hold-desk-mcp:
+      url: https://hold-desk-mcp.prod.internal.invalid
+      owner: ai-engineering
+      tier: mcp
+    erp-mock:
+      url: https://erp-mock.prod.internal.invalid
+      owner: backend
+      tier: integration
+    litellm:
+      url: https://litellm.prod.internal.invalid
+      owner: ai-engineering
+      tier: model-egress
+    otlp-http:
+      url: https://otel.prod.internal.invalid:4318
+      owner: platform-foundation
+      tier: observability
+  consumers:
+    frontend:
+      endpoint: hold-desk-frontend
+      url: https://hold-desk.prod.internal.invalid
+      calls:
+        hold-desk-backend: https://hold-desk-api.prod.internal.invalid
+    backend:
+      endpoint: hold-desk-backend
+      url: https://hold-desk-api.prod.internal.invalid
+      calls:
+        hold-desk-mcp: https://hold-desk-mcp.prod.internal.invalid
+        erp-mock: https://erp-mock.prod.internal.invalid
+        litellm: https://litellm.prod.internal.invalid
+    mcp:
+      endpoint: hold-desk-mcp
+      url: https://hold-desk-mcp.prod.internal.invalid
+      calls:
+        erp-mock: https://erp-mock.prod.internal.invalid

@@ -1,0 +1,12 @@
+apiVersion: v2
+name: eso-endpoint-registry
+description: External Secrets Operator store/sync and canonical FE/BE/MCP endpoint registry verifier for kind and cloud clusters.
+type: application
+version: 0.1.0
+appVersion: "22-alpine"
+home: https://github.com/Platform-all-the-things/foundation-cluster
+sources:
+  - https://github.com/Platform-all-the-things/foundation-cluster
+annotations:
+  org.profile: foundation
+  org.owner: platform-foundation

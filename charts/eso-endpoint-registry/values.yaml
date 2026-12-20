@@ -1,0 +1,96 @@
+global:
+  cloud:
+    provider: ""
+    region: ""
+    nodeSelector: {}
+    tolerations: []
+  environment: ""
+  org:
+    profile: foundation
+    owner: platform-foundation
+    repo: foundation-cluster
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Multi-arch (amd64 and arm64) Node 22 Alpine image, pinned by OCI index digest.
+image:
+  repository: docker.io/library/node
+  tag: "22-alpine"
+  digest: "sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400"
+
+# ESO CRDs are disabled by default so kubeconform -strict and kind clusters without ESO
+# validate and pass helm test cleanly. Enable with --set eso.enabled=true when ESO is installed.
+eso:
+  enabled: false
+  provider: fake
+  storeName: ""
+  refreshInterval: "10s"
+  # Synthetic local test items (refused outside local environment).
+  fakeData:
+    - key: demo/erp-dsn
+      value: demo-sync-v1
+  # Optional kubernetes-provider source secret (local testing).
+  kubernetesSource:
+    secretName: eso-vault-source
+    dataKey: erp-dsn
+    value: demo-sync-v1
+  externalSecret:
+    name: ""
+    targetName: ""
+    secretKey: erp-dsn
+    remoteKey: demo/erp-dsn
+    expectedValue: demo-sync-v1
+
+endpointRegistry:
+  endpoints:
+    hold-desk-frontend:
+      url: http://hold-desk-frontend.release-hold-desk.svc.cluster.local:8080
+      owner: frontend
+      tier: frontend
+    hold-desk-backend:
+      url: http://hold-desk-backend.release-hold-desk.svc.cluster.local:3001
+      owner: backend
+      tier: backend
+    hold-desk-mcp:
+      url: http://hold-desk-mcp.release-hold-desk.svc.cluster.local:3002
+      owner: ai-engineering
+      tier: mcp
+    erp-mock:
+      url: http://erp-mock.release-erp-mock.svc.cluster.local:3003
+      owner: backend
+      tier: integration
+    litellm:
+      url: http://litellm.tooling-agents.svc.cluster.local:4000
+      owner: ai-engineering
+      tier: model-egress
+    otlp-http:
+      url: http://otel-collector.foundation-observability.svc.cluster.local:4318
+      owner: platform-foundation
+      tier: observability
+  consumers:
+    frontend:
+      endpoint: hold-desk-frontend
+      url: http://hold-desk-frontend.release-hold-desk.svc.cluster.local:8080
+      calls:
+        hold-desk-backend: http://hold-desk-backend.release-hold-desk.svc.cluster.local:3001
+    backend:
+      endpoint: hold-desk-backend
+      url: http://hold-desk-backend.release-hold-desk.svc.cluster.local:3001
+      calls:
+        hold-desk-mcp: http://hold-desk-mcp.release-hold-desk.svc.cluster.local:3002
+        erp-mock: http://erp-mock.release-erp-mock.svc.cluster.local:3003
+        litellm: http://litellm.tooling-agents.svc.cluster.local:4000
+    mcp:
+      endpoint: hold-desk-mcp
+      url: http://hold-desk-mcp.release-hold-desk.svc.cluster.local:3002
+      calls:
+        erp-mock: http://erp-mock.release-erp-mock.svc.cluster.local:3003
+
+resources:
+  requests:
+    cpu: 25m
+    memory: 32Mi
+  limits:
+    cpu: 100m
+    memory: 128Mi

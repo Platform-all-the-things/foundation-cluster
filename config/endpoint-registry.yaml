@@ -1,0 +1,143 @@
+# Canonical endpoint registry for Hold Desk and platform services (capability row 5.2).
+# Every frontend (FE), backend (BE), and MCP endpoint URL must resolve against this registry.
+apiVersion: platform.all-the-things/v1alpha1
+kind: EndpointRegistry
+metadata:
+  name: platform-canonical-endpoints
+  owner: platform-foundation
+
+environments:
+  local:
+    endpoints:
+      hold-desk-frontend:
+        url: http://hold-desk-frontend.release-hold-desk.svc.cluster.local:8080
+        owner: frontend
+        tier: frontend
+      hold-desk-backend:
+        url: http://hold-desk-backend.release-hold-desk.svc.cluster.local:3001
+        owner: backend
+        tier: backend
+      hold-desk-mcp:
+        url: http://hold-desk-mcp.release-hold-desk.svc.cluster.local:3002
+        owner: ai-engineering
+        tier: mcp
+      erp-mock:
+        url: http://erp-mock.release-erp-mock.svc.cluster.local:3003
+        owner: backend
+        tier: integration
+      litellm:
+        url: http://litellm.tooling-agents.svc.cluster.local:4000
+        owner: ai-engineering
+        tier: model-egress
+      otlp-http:
+        url: http://otel-collector.foundation-observability.svc.cluster.local:4318
+        owner: platform-foundation
+        tier: observability
+    consumers:
+      frontend:
+        endpoint: hold-desk-frontend
+        url: http://hold-desk-frontend.release-hold-desk.svc.cluster.local:8080
+        calls:
+          hold-desk-backend: http://hold-desk-backend.release-hold-desk.svc.cluster.local:3001
+      backend:
+        endpoint: hold-desk-backend
+        url: http://hold-desk-backend.release-hold-desk.svc.cluster.local:3001
+        calls:
+          hold-desk-mcp: http://hold-desk-mcp.release-hold-desk.svc.cluster.local:3002
+          erp-mock: http://erp-mock.release-erp-mock.svc.cluster.local:3003
+          litellm: http://litellm.tooling-agents.svc.cluster.local:4000
+      mcp:
+        endpoint: hold-desk-mcp
+        url: http://hold-desk-mcp.release-hold-desk.svc.cluster.local:3002
+        calls:
+          erp-mock: http://erp-mock.release-erp-mock.svc.cluster.local:3003
+
+  staging:
+    endpoints:
+      hold-desk-frontend:
+        url: https://hold-desk.staging.internal.invalid
+        owner: frontend
+        tier: frontend
+      hold-desk-backend:
+        url: https://hold-desk-api.staging.internal.invalid
+        owner: backend
+        tier: backend
+      hold-desk-mcp:
+        url: https://hold-desk-mcp.staging.internal.invalid
+        owner: ai-engineering
+        tier: mcp
+      erp-mock:
+        url: https://erp-mock.staging.internal.invalid
+        owner: backend
+        tier: integration
+      litellm:
+        url: https://litellm.staging.internal.invalid
+        owner: ai-engineering
+        tier: model-egress
+      otlp-http:
+        url: https://otel.staging.internal.invalid:4318
+        owner: platform-foundation
+        tier: observability
+    consumers:
+      frontend:
+        endpoint: hold-desk-frontend
+        url: https://hold-desk.staging.internal.invalid
+        calls:
+          hold-desk-backend: https://hold-desk-api.staging.internal.invalid
+      backend:
+        endpoint: hold-desk-backend
+        url: https://hold-desk-api.staging.internal.invalid
+        calls:
+          hold-desk-mcp: https://hold-desk-mcp.staging.internal.invalid
+          erp-mock: https://erp-mock.staging.internal.invalid
+          litellm: https://litellm.staging.internal.invalid
+      mcp:
+        endpoint: hold-desk-mcp
+        url: https://hold-desk-mcp.staging.internal.invalid
+        calls:
+          erp-mock: https://erp-mock.staging.internal.invalid
+
+  production:
+    endpoints:
+      hold-desk-frontend:
+        url: https://hold-desk.prod.internal.invalid
+        owner: frontend
+        tier: frontend
+      hold-desk-backend:
+        url: https://hold-desk-api.prod.internal.invalid
+        owner: backend
+        tier: backend
+      hold-desk-mcp:
+        url: https://hold-desk-mcp.prod.internal.invalid
+        owner: ai-engineering
+        tier: mcp
+      erp-mock:
+        url: https://erp-mock.prod.internal.invalid
+        owner: backend
+        tier: integration
+      litellm:
+        url: https://litellm.prod.internal.invalid
+        owner: ai-engineering
+        tier: model-egress
+      otlp-http:
+        url: https://otel.prod.internal.invalid:4318
+        owner: platform-foundation
+        tier: observability
+    consumers:
+      frontend:
+        endpoint: hold-desk-frontend
+        url: https://hold-desk.prod.internal.invalid
+        calls:
+          hold-desk-backend: https://hold-desk-api.prod.internal.invalid
+      backend:
+        endpoint: hold-desk-backend
+        url: https://hold-desk-api.prod.internal.invalid
+        calls:
+          hold-desk-mcp: https://hold-desk-mcp.prod.internal.invalid
+          erp-mock: https://erp-mock.prod.internal.invalid
+          litellm: https://litellm.prod.internal.invalid
+      mcp:
+        endpoint: hold-desk-mcp
+        url: https://hold-desk-mcp.prod.internal.invalid
+        calls:
+          erp-mock: https://erp-mock.prod.internal.invalid

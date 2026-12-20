@@ -1,0 +1,65 @@
+{{- include "eso-endpoint-registry.validate" . -}}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "eso-endpoint-registry.fullname" . }}-test
+  labels:
+    {{- include "eso-endpoint-registry.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: verify
+      image: {{ include "eso-endpoint-registry.image" . | quote }}
+      imagePullPolicy: IfNotPresent
+      command:
+        - node
+        - /etc/endpoint-registry/verify.mjs
+      env:
+        - name: REGISTRY_DIR
+          value: /etc/endpoint-registry
+        - name: ESO_ENABLED
+          value: {{ .Values.eso.enabled | quote }}
+        - name: ESO_SECRET_DIR
+          value: /var/run/eso-secret
+        - name: ESO_SECRET_KEY
+          value: {{ .Values.eso.externalSecret.secretKey | quote }}
+        - name: ESO_EXPECTED_VALUE
+          value: {{ .Values.eso.externalSecret.expectedValue | quote }}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+        capabilities:
+          drop:
+            - ALL
+      resources:
+        {{- toYaml .Values.resources | nindent 8 }}
+      volumeMounts:
+        - name: registry
+          mountPath: /etc/endpoint-registry
+          readOnly: true
+        {{- if .Values.eso.enabled }}
+        - name: eso-secret
+          mountPath: /var/run/eso-secret
+          readOnly: true
+        {{- end }}
+  volumes:
+    - name: registry
+      configMap:
+        name: {{ include "eso-endpoint-registry.fullname" . }}-registry
+    {{- if .Values.eso.enabled }}
+    - name: eso-secret
+      secret:
+        secretName: {{ include "eso-endpoint-registry.targetSecretName" . }}
+    {{- end }}

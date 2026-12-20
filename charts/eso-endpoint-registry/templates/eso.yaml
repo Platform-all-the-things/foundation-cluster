@@ -1,0 +1,105 @@
+{{- if .Values.eso.enabled }}
+{{- include "eso-endpoint-registry.validate" . -}}
+{{- if eq .Values.eso.provider "kubernetes" }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "eso-endpoint-registry.fullname" . }}-eso
+  labels:
+    {{- include "eso-endpoint-registry.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "eso-endpoint-registry.fullname" . }}-eso-reader
+  labels:
+    {{- include "eso-endpoint-registry.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames:
+      - {{ .Values.eso.kubernetesSource.secretName | quote }}
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["authorization.k8s.io"]
+    resources: ["selfsubjectrulesreviews"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "eso-endpoint-registry.fullname" . }}-eso-reader
+  labels:
+    {{- include "eso-endpoint-registry.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "eso-endpoint-registry.fullname" . }}-eso-reader
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "eso-endpoint-registry.fullname" . }}-eso
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Values.eso.kubernetesSource.secretName }}
+  labels:
+    {{- include "eso-endpoint-registry.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  {{ .Values.eso.kubernetesSource.dataKey }}: {{ .Values.eso.kubernetesSource.value | quote }}
+---
+{{- end }}
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: {{ include "eso-endpoint-registry.storeName" . }}
+  labels:
+    {{- include "eso-endpoint-registry.labels" . | nindent 4 }}
+spec:
+  provider:
+    {{- if eq .Values.eso.provider "fake" }}
+    fake:
+      data:
+        {{- range .Values.eso.fakeData }}
+        - key: {{ .key | quote }}
+          value: {{ .value | quote }}
+        {{- end }}
+    {{- else if eq .Values.eso.provider "kubernetes" }}
+    kubernetes:
+      remoteNamespace: {{ .Release.Namespace | quote }}
+      server:
+        caProvider:
+          type: ConfigMap
+          name: kube-root-ca.crt
+          key: ca.crt
+      auth:
+        serviceAccount:
+          name: {{ include "eso-endpoint-registry.fullname" . }}-eso
+    {{- end }}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ include "eso-endpoint-registry.externalSecretName" . }}
+  labels:
+    {{- include "eso-endpoint-registry.labels" . | nindent 4 }}
+spec:
+  refreshInterval: {{ .Values.eso.refreshInterval | quote }}
+  secretStoreRef:
+    kind: SecretStore
+    name: {{ include "eso-endpoint-registry.storeName" . }}
+  target:
+    name: {{ include "eso-endpoint-registry.targetSecretName" . }}
+    creationPolicy: Owner
+  data:
+    - secretKey: {{ .Values.eso.externalSecret.secretKey | quote }}
+      remoteRef:
+        {{- if eq .Values.eso.provider "kubernetes" }}
+        key: {{ .Values.eso.kubernetesSource.secretName | quote }}
+        property: {{ .Values.eso.kubernetesSource.dataKey | quote }}
+        {{- else }}
+        key: {{ .Values.eso.externalSecret.remoteKey | quote }}
+        {{- end }}
+{{- end }}

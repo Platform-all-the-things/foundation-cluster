@@ -1,0 +1,73 @@
+{{- include "eso-endpoint-registry.validate" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "eso-endpoint-registry.fullname" . }}-registry
+  labels:
+    {{- include "eso-endpoint-registry.labels" . | nindent 4 }}
+data:
+  endpoints.json: |
+{{ .Values.endpointRegistry.endpoints | toPrettyJson | indent 4 }}
+  consumers.json: |
+{{ .Values.endpointRegistry.consumers | toPrettyJson | indent 4 }}
+  verify.mjs: |
+    import assert from 'node:assert/strict';
+    import fs from 'node:fs';
+    import path from 'node:path';
+
+    const REGISTRY_DIR = process.env.REGISTRY_DIR || '/etc/endpoint-registry';
+    const ESO_ENABLED = process.env.ESO_ENABLED === 'true';
+    const ESO_SECRET_DIR = process.env.ESO_SECRET_DIR || '/var/run/eso-secret';
+    const ESO_SECRET_KEY = process.env.ESO_SECRET_KEY || 'erp-dsn';
+    const ESO_EXPECTED_VALUE = process.env.ESO_EXPECTED_VALUE || '';
+
+    const endpoints = JSON.parse(fs.readFileSync(path.join(REGISTRY_DIR, 'endpoints.json'), 'utf8'));
+    const consumers = JSON.parse(fs.readFileSync(path.join(REGISTRY_DIR, 'consumers.json'), 'utf8'));
+
+    function resolveEndpoint(id, url) {
+      if (!Object.prototype.hasOwnProperty.call(endpoints, id)) {
+        throw new Error(`unknown endpoint ${id}`);
+      }
+      const entry = endpoints[id];
+      if (!entry || !entry.url || !entry.owner) {
+        throw new Error(`malformed endpoint entry for ${id}`);
+      }
+      if (entry.url !== url) {
+        throw new Error(`endpoint ${id} URL mismatch: got ${url}, expected ${entry.url}`);
+      }
+      return entry;
+    }
+
+    for (const role of ['frontend', 'backend', 'mcp']) {
+      const consumer = consumers[role];
+      assert.ok(consumer, `missing consumer ${role}`);
+      resolveEndpoint(consumer.endpoint, consumer.url);
+      for (const [targetId, targetUrl] of Object.entries(consumer.calls || {})) {
+        resolveEndpoint(targetId, targetUrl);
+      }
+      console.log(`ok   consumer ${role} resolves ${consumer.endpoint} (${consumer.url})`);
+    }
+
+    assert.throws(
+      () => resolveEndpoint('unknown-service', 'http://unknown.invalid:9999'),
+      /unknown endpoint/,
+      'unknown endpoint must be refused'
+    );
+    assert.throws(
+      () => resolveEndpoint('hold-desk-mcp', 'http://spoofed-mcp.invalid:3002'),
+      /URL mismatch/,
+      'mismatched endpoint URL must be refused'
+    );
+    console.log('ok   negative checks: unknown endpoint and mismatched URL refused');
+
+    if (ESO_ENABLED) {
+      const secretPath = path.join(ESO_SECRET_DIR, ESO_SECRET_KEY);
+      assert.ok(fs.existsSync(secretPath), `materialized ESO secret key missing at ${secretPath}`);
+      const actual = fs.readFileSync(secretPath, 'utf8').trim();
+      assert.equal(actual, ESO_EXPECTED_VALUE, 'materialized ESO secret value mismatch');
+      console.log(`ok   ESO materialized secret verified at ${secretPath}`);
+    } else {
+      console.log('ok   ESO checks skipped (eso.enabled=false)');
+    }
+
+    console.log('eso-endpoint-registry helm test: ok');

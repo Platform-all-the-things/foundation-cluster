@@ -1,0 +1,42 @@
+name: eso-endpoint-registry-kind
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  eso-endpoint-registry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install PyYAML
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyyaml==6.0.5
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: eso-registry-ci
+
+      - name: Verify ESO SecretStore, ExternalSecret, canonical endpoint registry, helm test, and negative tests on kind
+        run: ./scripts/test-eso-endpoint-registry-kind.sh
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get pods,secretstores,externalsecrets,secrets,events -n foundation-eso-reg || true
+          kubectl get pods -n foundation-external-secrets || true
+          kubectl -n foundation-external-secrets logs deploy/external-secrets --tail=100 || true
