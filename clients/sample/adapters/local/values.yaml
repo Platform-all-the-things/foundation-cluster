@@ -1,0 +1,29 @@
+# SAMPLE client config (a fictional client): proves the core renders with another org identity. Cloud adapter: local kind cluster (arm64 or amd64). Install target 1.
+global:
+  org:
+    owner: acme-platform
+  cloud:
+    provider: local
+    region: local
+    nodeSelector: {}
+    tolerations: []
+    storage:
+      provisioner: rancher.io/local-path
+      parameters: {}
+      allowVolumeExpansion: false
+    # No managed database locally: shared-postgres runs in the cluster (mode in-cluster).
+    database:
+      kind: in-cluster
+      # Placeholders so staging and production values still render on this adapter (the render matrix covers every combination).
+      host: managed-postgres.invalid
+      port: 5432
+      sslmode: require
+      adminUser: postgres
+    installable: true
+
+# Platform namespaces (<profile>-<subject>), input to the cloud-adapter chart.
+namespaces:
+  - name: foundation-smoke
+    owner: acme-platform
+  - name: release-orders
+    owner: acme-orders

@@ -5,7 +5,7 @@ global:
   environment: ""
   org:
     profile: foundation
-    owner: platform-foundation
+    owner: ""
     repo: foundation-cluster
 
 # The ESO CRDs must exist before this chart is installed. Off by default so a plain chart install on a

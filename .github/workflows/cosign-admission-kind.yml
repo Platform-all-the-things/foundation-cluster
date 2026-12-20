@@ -4,11 +4,15 @@ on:
   pull_request:
     paths:
       - admission/kyverno/**
+      - scripts/render_admission.py
+      - policy/signing.json
       - scripts/test-cosign-admission-kind.sh
       - .github/workflows/cosign-admission-kind.yml
   push:
     branches: [main]
     paths:
+      - policy/signing.json
+      - scripts/render_admission.py
       - admission/kyverno/**
       - scripts/test-cosign-admission-kind.sh
 

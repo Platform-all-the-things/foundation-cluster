@@ -1,0 +1,10 @@
+# Our own client policy for this repo: the internal demo, no residency or availability obligations yet.
+# A real client supplies a stricter file in its client-<name>-config repo (see clients/sample/compliance-profile.yaml).
+version: 1
+name: internal-demo
+residency:
+  enforce: false
+availability: {}
+keys:
+  customer_managed: optional
+exceptions: []

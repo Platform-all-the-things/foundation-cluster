@@ -5,11 +5,13 @@ on:
     paths:
       - admission/**
       - policy/allowed-registries.json
+      - scripts/render_admission.py
       - scripts/test-admission-kind.sh
       - .github/workflows/admission-kind.yml
   push:
     branches: [main]
     paths:
+      - scripts/render_admission.py
       - admission/**
       - policy/allowed-registries.json
       - scripts/test-admission-kind.sh
