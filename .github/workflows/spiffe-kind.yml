@@ -4,12 +4,14 @@ on:
   pull_request:
     paths:
       - tests/spiffe/**
+      - tools/sts/**
       - scripts/test-spiffe-kind.sh
       - .github/workflows/spiffe-kind.yml
   push:
     branches: [main]
     paths:
       - tests/spiffe/**
+      - tools/sts/**
       - scripts/test-spiffe-kind.sh
 
 permissions:
@@ -29,7 +31,7 @@ jobs:
       - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         with:
           cluster_name: spiffe
-      - name: SPIRE issues per-service-account identities
+      - name: SPIRE identities and token exchange
         run: scripts/test-spiffe-kind.sh
       - name: Diagnostics on failure
         if: failure()
@@ -37,4 +39,5 @@ jobs:
           kubectl get pods -A || true
           kubectl -n spire-mgmt logs spire-server-0 -c spire-server --tail=80 || true
           kubectl -n spire-mgmt logs ds/spire-agent --tail=60 || true
+          kubectl -n release-sts logs deploy/sts --tail=40 || true
           kubectl get clusterspiffeid -o yaml | head -60 || true

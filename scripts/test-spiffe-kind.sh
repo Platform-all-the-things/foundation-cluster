@@ -33,6 +33,7 @@ job() { # name serviceaccount label(true|false)
   # A selected pod gets its registration entry a few seconds after it starts, so its first fetch can be too early:
   # it restarts in place (OnFailure) until the entry exists. An unselected pod never gets one: it must fail once, not loop.
   local labels="" RESTART=Never BACKOFF=0
+  local cmd="${4:-[\"/opt/spire/bin/spire-agent\", \"api\", \"fetch\", \"x509\", \"-socketPath\", \"/spiffe-workload-api/spire-agent.sock\"]}"
   [ "$3" = true ] && { labels="identity: enabled"; RESTART=OnFailure; BACKOFF=8; }
   kubectl apply -f - >/dev/null <<YAML
 apiVersion: batch/v1
@@ -49,7 +50,7 @@ spec:
       containers:
         - name: fetch
           image: $AGENT_IMG
-          command: ["/opt/spire/bin/spire-agent", "api", "fetch", "x509", "-socketPath", "/spiffe-workload-api/spire-agent.sock"]
+          command: ${cmd}
           volumeMounts: [{name: sock, mountPath: /spiffe-workload-api, readOnly: true}]
       volumes:
         - name: sock
@@ -90,4 +91,75 @@ ok "a pod that is not selected gets no identity"
 kubectl -n spire-mgmt exec spire-server-0 -c spire-server -- /opt/spire/bin/spire-server bundle show -format spiffe | grep -q "keys" || die "no trust bundle"
 kubectl -n spire-mgmt exec spire-server-0 -c spire-server -- /opt/spire/bin/spire-server entry show | grep -q "spiffe://$TD/ns/$NS/sa/agent-a" || die "no registration entry for agent-a"
 ok "registration entries exist for the selected workloads and the trust bundle is published"
+
+# ---- Row 25b: RFC 8693 token exchange from a JWT-SVID -------------------------------------------------------------
+echo "==> token exchange"
+JWKS="$(kubectl -n spire-mgmt exec spire-server-0 -c spire-server -- /opt/spire/bin/spire-server bundle show -format spiffe)"
+echo "$JWKS" | grep -q '"keys"' || die "no JWKS from the trust bundle"
+printf '{"trustDomain":"%s","audience":"sts","ttlSeconds":300,"grants":{"%s":{"erp-mcp":["read"]}}}' "$TD" "$ID_A" >"$T/policy.json"
+printf '%s' "$JWKS" >"$T/jwks.json"
+kubectl create ns release-sts >/dev/null
+kubectl -n release-sts create configmap sts-code --from-file=sts.mjs=tools/sts/sts.mjs --from-file=server.mjs=tools/sts/server.mjs >/dev/null
+kubectl -n release-sts create configmap sts-config --from-file=policy.json="$T/policy.json" --from-file=jwks.json="$T/jwks.json" >/dev/null
+kubectl -n release-sts create secret generic sts-signing --from-literal=signing-key="$(head -c 48 /dev/urandom | base64 | tr -d '\n')" >/dev/null
+kubectl apply -f - >/dev/null <<'YAML'
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sts, namespace: release-sts}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: sts}}
+  template:
+    metadata: {labels: {app: sts}}
+    spec:
+      containers:
+        - name: sts
+          image: node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+          command: ["node", "/app/server.mjs"]
+          readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 2}
+          volumeMounts:
+            - {name: code, mountPath: /app}
+            - {name: config, mountPath: /config}
+            - {name: secret, mountPath: /secret}
+      volumes:
+        - {name: code, configMap: {name: sts-code}}
+        - {name: config, configMap: {name: sts-config}}
+        - {name: secret, secret: {secretName: sts-signing}}
+YAML
+kubectl -n release-sts rollout status deploy/sts --timeout=120s >/dev/null || die "sts did not start"
+kubectl -n release-sts port-forward deploy/sts 8099:8080 >/dev/null 2>&1 & PF2=$!
+trap 'kill $PF2 2>/dev/null || true; rm -rf "$T"' EXIT
+for i in $(seq 1 20); do curl -fs localhost:8099/healthz >/dev/null 2>&1 && break; sleep 1; done
+
+jwt_of() { # name sa audience
+  for attempt in 1 2 3; do
+    kubectl -n $NS delete job "$1" --ignore-not-found >/dev/null
+    job "$1" "$2" true "[\"/opt/spire/bin/spire-agent\", \"api\", \"fetch\", \"jwt\", \"-audience\", \"$3\", \"-socketPath\", \"/spiffe-workload-api/spire-agent.sock\"]"; wait_job "$1"
+    tok="$(logs "$1" | grep -o 'eyJ[A-Za-z0-9_.-]*' | head -1)"
+    [ -n "$tok" ] && { echo "$tok"; return 0; }; sleep 5
+  done; logs "$1" >&2; return 1
+}
+exchange() { # token audience [scope] -> prints "<http code> <body>"
+  curl -s -o "$T/resp" -w '%{http_code}' -X POST localhost:8099/token --data-urlencode grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+    --data-urlencode subject_token_type=urn:ietf:params:oauth:token-type:jwt --data-urlencode "subject_token=$1" --data-urlencode "audience=$2" ${3:+--data-urlencode "scope=$3"}
+}
+TOK_A="$(jwt_of jwt-a agent-a sts)" || die "agent-a got no JWT-SVID"
+code="$(exchange "$TOK_A" erp-mcp)"
+[ "$code" = 200 ] && grep -q '"scope":"read"' "$T/resp" || { cat "$T/resp"; die "valid exchange failed ($code)"; }
+ok "agent-a's JWT-SVID was exchanged for a token for erp-mcp (scope read)"
+
+code="$(exchange "$TOK_A" erp-write-api)"; [ "$code" = 403 ] || die "an ungranted audience was not refused ($code)"
+code="$(exchange "$TOK_A" erp-mcp "read write")"; [ "$code" = 400 ] && grep -q invalid_scope "$T/resp" || die "a broader scope was not refused ($code)"
+TOK_B="$(jwt_of jwt-b agent-b sts)" || die "agent-b got no JWT-SVID"
+code="$(exchange "$TOK_B" erp-mcp)"; [ "$code" = 403 ] || die "agent-b (no grants) was not refused ($code)"
+TOK_WRONG_AUD="$(jwt_of jwt-aud agent-a some-other-service)" || die "no JWT for the wrong-audience case"
+code="$(exchange "$TOK_WRONG_AUD" erp-mcp)"; [ "$code" = 400 ] || die "a token issued for another audience was not refused ($code)"
+TAMPERED="${TOK_A%?}$([ "${TOK_A: -1}" = A ] && echo B || echo A)"
+code="$(exchange "$TAMPERED" erp-mcp)"; [ "$code" = 400 ] || die "a tampered token was not refused ($code)"
+code="$(exchange "not-a-jwt" erp-mcp)"; [ "$code" = 400 ] || die "garbage was not refused ($code)"
+ok "refused: ungranted audience (403), broader scope, identity without grants (403), token for another audience, tampered token, garbage"
+kubectl -n release-sts logs deploy/sts | grep -q '"outcome":"issued"' || die "no audit line for the issued token"
+kubectl -n release-sts logs deploy/sts | grep -q '"outcome":"refused"' || die "no audit line for refusals"
+kubectl -n release-sts logs deploy/sts | grep -q "eyJ" && die "a token was written to the log"
+ok "every exchange is audited and no token appears in the log"
 echo "spiffe-kind test: ok"
