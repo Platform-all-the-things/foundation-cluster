@@ -114,9 +114,9 @@ spec:
         - --input-type=module
         - -e
         - |
-          const url = "http://workload-resilience:80/api/work?ms=300";
-          const workers = Array.from({ length: 6 }, async () => {
-            for (let i = 0; i < 600; i++) {
+          const url = "http://workload-resilience:80/api/work?ms=100";
+          const workers = Array.from({ length: 3 }, async () => {
+            for (let i = 0; i < 800; i++) {
               try { await fetch(url); } catch {}
             }
           });

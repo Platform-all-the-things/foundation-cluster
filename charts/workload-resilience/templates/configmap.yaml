@@ -55,12 +55,16 @@ data:
       res.end(body);
     }
 
-    function burnCpu(ms) {
+    async function burnCpu(ms) {
       const clamped = Math.max(1, Math.min(400, Number(ms) || 50));
-      const end = Date.now() + clamped;
+      const deadline = Date.now() + clamped;
       let acc = "seed";
-      while (Date.now() < end) {
-        acc = crypto.createHash("sha256").update(acc).digest("hex");
+      while (Date.now() < deadline) {
+        const sliceEnd = Math.min(deadline, Date.now() + 5);
+        while (Date.now() < sliceEnd) {
+          acc = crypto.createHash("sha256").update(acc).digest("hex");
+        }
+        await new Promise((resolve) => setImmediate(resolve));
       }
       return { workedMs: clamped, sample: acc.slice(0, 8) };
     }
@@ -91,7 +95,7 @@ data:
             message: "backend dependency unavailable; traffic refused cleanly",
           });
         }
-        const work = burnCpu(url.searchParams.get("ms") || "50");
+        const work = await burnCpu(url.searchParams.get("ms") || "50");
         return sendJson(res, 200, { status: "ok", mode: "normal", ...work });
       }
       return sendJson(res, 404, { error: "not_found" });
