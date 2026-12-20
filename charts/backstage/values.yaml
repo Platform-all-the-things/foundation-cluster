@@ -15,21 +15,21 @@ fullnameOverride: ""
 
 replicaCount: 1
 
-# Multi-arch (amd64 and arm64) Node 22 Alpine image, pinned by OCI index digest.
+# Official upstream Backstage OCI image index supporting linux/amd64 and linux/arm64, pinned by digest.
 image:
-  repository: docker.io/library/node
-  tag: "22-alpine"
-  digest: "sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400"
+  repository: ghcr.io/backstage/backstage
+  tag: "1.55.2"
+  digest: "sha256:68f2025a3f2774e04d58a65a948ccd04a93ddab7b7977be850e9df6d3beae6e3"
 
 containerPort: 7007
 args:
   - node
-  - /opt/backstage/server.mjs
+  - packages/backend
+  - --config
+  - /etc/backstage/config/app-config.yaml
 env:
-  - name: PORT
-    value: "7007"
-  - name: CATALOG_DIR
-    value: /etc/backstage/catalog
+  - name: NODE_OPTIONS
+    value: "--no-node-snapshot"
 
 podSecurityContext:
   runAsUser: 1000
@@ -54,32 +54,50 @@ podAnnotations: {}
 
 resources:
   requests:
-    cpu: 50m
-    memory: 64Mi
+    cpu: 200m
+    memory: 512Mi
   limits:
-    cpu: 250m
-    memory: 192Mi
+    cpu: 1000m
+    memory: 1Gi
 
 probes:
   readiness:
     httpGet:
       path: /healthcheck
       port: http
+    initialDelaySeconds: 15
     periodSeconds: 5
+    timeoutSeconds: 5
   liveness:
     httpGet:
       path: /healthcheck
       port: http
+    initialDelaySeconds: 30
     periodSeconds: 20
+    timeoutSeconds: 5
 
 extraVolumes: []
 extraVolumeMounts:
-  - name: backstage-app
-    mountPath: /opt/backstage
+  - name: backstage-config
+    mountPath: /etc/backstage/config
     readOnly: true
   - name: backstage-catalog
     mountPath: /etc/backstage/catalog
     readOnly: true
+
+# Backstage runtime configuration. Local/kind uses in-memory better-sqlite3 and guest access;
+# staging/production can override baseUrl and disable guest/unauthenticated mode.
+backstage:
+  title: Platform Developer Portal
+  organizationName: Platform Foundation
+  baseUrl: http://backstage:7007
+  disableDefaultAuthPolicy: true
+
+# Multi-arch (amd64 and arm64) Node 22 Alpine image for helm test (Catalog API + Scaffolder dry-run).
+testImage:
+  repository: docker.io/library/node
+  tag: "22-alpine"
+  digest: "sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400"
 
 test:
   path: /api/catalog/entities

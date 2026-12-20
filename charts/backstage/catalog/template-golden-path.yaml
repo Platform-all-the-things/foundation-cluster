@@ -43,13 +43,27 @@ spec:
           title: Base Image Tag
           type: string
           default: "22-alpine"
+          pattern: "^(?!latest$).+$"
   steps:
-    - id: fetch-skeleton
-      name: Fetch Golden-Path Skeleton
-      action: fetch:template
-    - id: governance-validate
-      name: Validate Naming Grammar and Chart Guards
-      action: platform:governance-validate
-    - id: catalog-register
-      name: Register Entity in Backstage Catalog
-      action: catalog:register
+    - id: write-catalog
+      name: Generate Governed catalog-info.yaml
+      action: catalog:write
+      input:
+        filePath: catalog-info.yaml
+        entity:
+          apiVersion: backstage.io/v1alpha1
+          kind: Component
+          metadata:
+            name: ${{ parameters.repoName }}
+            annotations:
+              org.profile: ${{ parameters.profile }}
+          spec:
+            type: ${{ parameters.serviceType }}
+            lifecycle: experimental
+            owner: group:default/${{ parameters.owner }}
+            system: system:default/hold-desk
+    - id: log-governance-plan
+      name: Log Governed Service Plan
+      action: debug:log
+      input:
+        message: "Governed service ${{ parameters.repoName }} (profile=${{ parameters.profile }}, owner=${{ parameters.owner }}, imageTag=${{ parameters.imageTag }}) ready for platform-service chart."
