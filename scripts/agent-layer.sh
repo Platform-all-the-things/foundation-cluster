@@ -13,7 +13,7 @@ OUT=dist/agent-layer; mkdir -p "$OUT"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 adapter=(-f "adapters/$PROVIDER/values.yaml")
 
-# One tab-separated line per step: name kind chart version digest namespace url sha256 file values...
+# One tab-separated line per step: name kind chart version digest namespace url sha256 file values group repo
 steps() {
   python3 - "$SET" <<'PY'
 import sys, yaml
@@ -22,15 +22,27 @@ ns = d["namespaces"]
 for s in d["steps"]:
     f = [s["name"], s["kind"], s.get("chart", "-"), s.get("version", "-"), s.get("digest", "-"),
          ns.get(s.get("namespace", ""), "-"), s.get("url", "-"), s.get("sha256", "-"), s.get("file", "-"),
-         ",".join(s.get("values", [])) or "-"]
+         ",".join(s.get("values", [])) or "-", s.get("group", "-"), s.get("repo", "-")]
     print("\t".join(f))
 PY
 }
 
 fail=0
-while IFS=$'\t' read -r name kind chart version digest namespace url sha256 file values; do
+while IFS=$'\t' read -r name kind chart version digest namespace url sha256 file values group repo; do
   vals=(); if [ "$values" != "-" ]; then IFS=, read -ra v <<<"$values"; for x in "${v[@]}"; do vals+=(-f "releases/agent-layer/$x"); done; fi
+  # Steps in a group other than the core set install only when asked (SPIFFE=1); verify checks them all.
+  if [ "$cmd" = install ] && [ "$group" = spiffe ] && [ "${SPIFFE:-0}" != 1 ]; then continue; fi
   case "$kind" in
+    repo-chart)
+      helm pull "$chart" --repo "$repo" --version "$version" -d "$TMP" >/dev/null
+      tgz="$TMP/$chart-$version.tgz"
+      got="$(shasum -a 256 "$tgz" | cut -d' ' -f1)"
+      if [ "$got" = "$sha256" ]; then echo "ok   pin       $name $version sha256"; else echo "FAIL pin       $name sha256 $got != $sha256"; fail=1; continue; fi
+      helm lint "$tgz" ${vals[@]+"${vals[@]}"} >/dev/null && echo "ok   lint      $name" || { echo "FAIL lint      $name"; fail=1; }
+      if helm template "$name" "$tgz" -n "$namespace" ${vals[@]+"${vals[@]}"} >"$OUT/$name.yaml" 2>"$TMP/err"; then echo "ok   template  $name"; else echo "FAIL template  $name"; cat "$TMP/err"; fail=1; fi
+      [ "$cmd" = install ] && helm upgrade --install "$name" "$tgz" -n "$namespace" --create-namespace ${vals[@]+"${vals[@]}"} --wait --timeout 10m
+      rm -f "$tgz"
+      ;;
     manifest)
       curl -fsSL "$url" -o "$TMP/$name.yaml"
       got="$(shasum -a 256 "$TMP/$name.yaml" | cut -d' ' -f1)"

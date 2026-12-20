@@ -1,0 +1,27 @@
+# SPIFFE identities (spire-controller-manager). Trust domain platform.example comes from values/spire.yaml.
+# IDs follow spiffe://<trust domain>/ns/<namespace>/sa/<service account>.
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata:
+  name: grant-test-gateway
+spec:
+  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+  podSelector:
+    matchLabels:
+      gateway.networking.k8s.io/gateway-name: agents-gw-spiffe
+  namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: tooling-agents
+---
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata:
+  name: grant-test-clients
+spec:
+  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+  podSelector:
+    matchLabels:
+      platform.test/spiffe-client: "true"
+  namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: tooling-agents

@@ -81,6 +81,11 @@ kagent 1.1.0 cannot present an SVID on its own, going by the CRDs:
 - spiffe-csi is marked "pre-production" in its README. spiffe-helper v0.12.4 and spiffe-csi v0.4.0 are the latest releases.
 - The SPIRE hardened chart bundles the CSI driver and controller manager, so no extra install, but `ClusterSPIFFEID` objects for gateway and test pods are ours to write.
 
+## Phase 4 build findings (2026-12-20)
+
+- **F10 kagent 1.x cannot run an Agent without Substrate.** `Agent` (v1alpha3) requires `harnessRef`, `Harness.spec.substrate` is required, and the chart's default Harnesses point at a Substrate WorkerPool. Same in 1.0.2. kagent 0.10.7 (`kagent.dev/v1alpha2`, declarative Agent as a Deployment) is the last line that runs an agent without Substrate. This narrows gate item 5: Substrate is not optional for agents on kagent 1.x. The release set pins 1.1.0 and marks the running agent blocked on Substrate; 0.10.7 is the fallback.
+- **F11 agentregistry and kagent 1.1.0 use the shared PostgreSQL through Secrets** (`charts/shared-postgres` in foundation-cluster); the agentregistry bundled Postgres is off.
+
 ## Fallbacks per the gate rule
 
 Nothing failed outright, so no box falls back yet. Boxes at risk: registry (D11 conflict, F3/F4 show how much database is involved) and isolated runtime (F2, F5). Keep our own contracts as the interface.

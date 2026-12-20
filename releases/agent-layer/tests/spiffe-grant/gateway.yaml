@@ -1,0 +1,84 @@
+# SPIFFE-aware gateway, tool backend and the grant. The grant is an allow-list on source.spiffeId, so a caller
+# with no SVID (empty source.spiffeId) matches nothing and is denied.
+# ToolGrant stays an identity string: "<caller SPIFFE ID> may call <tool>". The policy below is what that string becomes.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata:
+  name: spiffe-private
+  namespace: tooling-agents
+spec:
+  spiffe: {}
+  service:
+    spec:
+      type: ClusterIP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: agents-gw-spiffe
+  namespace: tooling-agents
+spec:
+  gatewayClassName: agentgateway
+  infrastructure:
+    parametersRef:
+      group: agentgateway.dev
+      kind: AgentgatewayParameters
+      name: spiffe-private
+  listeners:
+    - name: mcp
+      port: 443
+      protocol: HTTPS
+      tls:
+        mode: Terminate
+        options:
+          agentgateway.dev/tls-certificate-source: SPIFFE
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  name: demo-tools
+  namespace: tooling-agents
+spec:
+  mcp:
+    targets:
+      - name: demo-tools
+        static:
+          host: demo-tools.tooling-agents.svc.cluster.local
+          port: 8080
+          protocol: StreamableHTTP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: demo-tools
+  namespace: tooling-agents
+spec:
+  parentRefs:
+    - name: agents-gw-spiffe
+  rules:
+    - backendRefs:
+        - group: agentgateway.dev
+          kind: AgentgatewayBackend
+          name: demo-tools
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: demo-tools-grants
+  namespace: tooling-agents
+spec:
+  targetRefs:
+    - group: agentgateway.dev
+      kind: AgentgatewayBackend
+      name: demo-tools
+  backend:
+    mcp:
+      authorization:
+        action: Allow
+        policy:
+          matchExpressions:
+            # summarizer is granted "fetch" only. intruder and callers without an SVID are granted nothing.
+            - 'source.spiffeId == "spiffe://platform.example/ns/tooling-agents/sa/summarizer" && mcp.tool.name == "fetch"'

@@ -8,6 +8,7 @@ namespaces:
   agentregistry: tooling-agents     # in its own namespace
   agentgateway: foundation-agentgateway
   gateway: tooling-agents           # Gateway, routes and tool-grant policies live with the agents
+  spire: foundation-spire
 steps:
   - name: gateway-api-crds
     kind: manifest
@@ -55,3 +56,21 @@ steps:
     kind: manifest-file
     file: manifests/gateway.yaml
     namespace: gateway
+  # SPIFFE identity for the tool-grant test (SPIFFE=1 for install; verify always checks the pins).
+  - name: spire-crds
+    kind: repo-chart
+    group: spiffe
+    repo: https://spiffe.github.io/helm-charts-hardened/
+    chart: spire-crds
+    version: 0.6.1
+    sha256: ce982e63fc375e392b014fc99e621a55442ab886052413e9bb052f72d66580a8
+    namespace: spire
+  - name: spire
+    kind: repo-chart
+    group: spiffe
+    repo: https://spiffe.github.io/helm-charts-hardened/
+    chart: spire
+    version: 0.31.1
+    sha256: fadcfc86674c88d83fd3a7a0d6379933fd1f6b0e5cd31b292e6e9571917ef6af
+    namespace: spire
+    values: [values/spire.yaml]

@@ -1,0 +1,67 @@
+# Minimal MCP tool server for the grant test: tools "fetch" and "delete", both just echo. It runs a mounted
+# script on the Node image the Hold Desk services already use (digest-pinned, amd64 and arm64).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: demo-tools-script
+  namespace: tooling-agents
+data:
+  server.mjs: |
+    import http from "node:http";
+    const tools = [
+      { name: "fetch", description: "Fetch a URL (demo, echoes)", inputSchema: { type: "object", properties: { url: { type: "string" } } } },
+      { name: "delete", description: "Delete a record (demo, echoes)", inputSchema: { type: "object", properties: { id: { type: "string" } } } },
+    ];
+    http.createServer((req, res) => {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        res.setHeader("content-type", "application/json");
+        if (req.method !== "POST") { res.statusCode = 405; return res.end("{}"); }
+        let m; try { m = JSON.parse(raw); } catch { res.statusCode = 400; return res.end("{}"); }
+        const ok = (result) => res.end(JSON.stringify({ jsonrpc: "2.0", id: m.id ?? null, result }));
+        if (m.method === "initialize") return ok({ protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "demo-tools", version: "0.1.0" } });
+        if (m.method === "tools/list") return ok({ tools });
+        if (m.method === "tools/call") return ok({ content: [{ type: "text", text: `${m.params?.name} ok` }] });
+        if (m.id === undefined) { res.statusCode = 202; return res.end(); }
+        res.end(JSON.stringify({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "method not found" } }));
+      });
+    }).listen(8080, "0.0.0.0");
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-tools
+  namespace: tooling-agents
+  labels: { app.kubernetes.io/name: demo-tools, org.profile: tooling, org.owner: platform-foundation, org.repo: foundation-cluster }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: demo-tools }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: demo-tools, org.profile: tooling, org.owner: platform-foundation, org.repo: foundation-cluster }
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: demo-tools
+          image: docker.io/library/node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+          args: ["/app/server.mjs"]
+          ports: [{ name: http, containerPort: 8080 }]
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+          resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { cpu: 100m, memory: 96Mi } }
+          volumeMounts: [{ name: script, mountPath: /app, readOnly: true }]
+      volumes:
+        - name: script
+          configMap: { name: demo-tools-script }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-tools
+  namespace: tooling-agents
+  labels: { org.profile: tooling, org.owner: platform-foundation, org.repo: foundation-cluster }
+spec:
+  selector: { app.kubernetes.io/name: demo-tools }
+  ports: [{ name: http, port: 8080, targetPort: http }]
