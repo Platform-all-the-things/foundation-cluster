@@ -1,0 +1,77 @@
+global:
+  cloud:
+    provider: ""
+    region: ""
+    nodeSelector: {}
+    tolerations: []
+  environment: ""
+  org:
+    profile: __ORG_PROFILE__
+    owner: __ORG_OWNER__
+    repo: __REPO_NAME__
+
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 1
+
+image:
+  repository: docker.io/nginxinc/nginx-unprivileged
+  tag: "1.29-alpine"
+  digest: "sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6"
+
+containerPort: 8080
+args: []
+env: []
+
+podSecurityContext:
+  runAsUser: 101
+  fsGroup: 101
+
+serviceAccount:
+  create: true
+  name: ""
+  automountToken: false
+  cloudIdentity: ""
+
+service:
+  type: ClusterIP
+  port: 80
+  internal: true
+  loadBalancerSourceRanges: []
+
+telemetry:
+  otlpEndpoint: ""
+
+podAnnotations: {}
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 16Mi
+  limits:
+    cpu: 100m
+    memory: 64Mi
+
+probes:
+  readiness:
+    httpGet:
+      path: /
+      port: http
+    periodSeconds: 5
+  liveness:
+    httpGet:
+      path: /
+      port: http
+    periodSeconds: 20
+
+extraVolumes:
+  - name: nginx-cache
+    emptyDir:
+      sizeLimit: 32Mi
+extraVolumeMounts:
+  - name: nginx-cache
+    mountPath: /var/cache/nginx
+
+test:
+  path: /
