@@ -1,0 +1,7 @@
+Backstage catalog and scaffolder portal installed.
+
+  Namespace: {{ .Release.Namespace }}
+  Service:   {{ include "platform-service.fullname" . }}:{{ .Values.service.port }}
+  Catalog:   GET /api/catalog/entities
+  Templates: GET /api/scaffolder/v2/templates
+  Dry-Run:   POST /api/scaffolder/v2/dry-run

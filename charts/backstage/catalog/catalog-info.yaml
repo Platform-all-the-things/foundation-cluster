@@ -1,0 +1,171 @@
+apiVersion: backstage.io/v1alpha1
+kind: Domain
+metadata:
+  name: order-to-cash
+  description: Governed order-to-cash workflows and release controls.
+spec:
+  owner: group:default/platform-foundation
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: platform-foundation
+  description: Platform engineering team owning foundation and Hold Desk services.
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: hold-desk
+  description: Governed ERP overlay agent that recommends hold actions; humans approve releases.
+spec:
+  owner: group:default/platform-foundation
+  domain: domain:default/order-to-cash
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: release-hold-desk-frontend
+  description: Hold Desk approval web UI built on foundation-ui with runtime /config.json theming.
+  annotations:
+    github.com/project-slug: Platform-all-the-things/release-hold-desk-frontend
+    org.profile: release
+spec:
+  type: website
+  lifecycle: production
+  owner: group:default/platform-foundation
+  system: system:default/hold-desk
+  consumesApis:
+    - api:default/hold-desk-backend-api
+  dependsOn:
+    - component:default/foundation-ui
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: release-hold-desk-backend
+  description: Hold Desk approval API orchestrating recommendations and named human release decisions.
+  annotations:
+    github.com/project-slug: Platform-all-the-things/release-hold-desk-backend
+    org.profile: release
+spec:
+  type: service
+  lifecycle: production
+  owner: group:default/platform-foundation
+  system: system:default/hold-desk
+  providesApis:
+    - api:default/hold-desk-backend-api
+  consumesApis:
+    - api:default/erp-mock-api
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: release-hold-desk-mcp
+  description: MCP read-only tool server bridging Hold Desk agent queries to the ERP contract.
+  annotations:
+    github.com/project-slug: Platform-all-the-things/release-hold-desk-mcp
+    org.profile: release
+spec:
+  type: service
+  lifecycle: production
+  owner: group:default/platform-foundation
+  system: system:default/hold-desk
+  consumesApis:
+    - api:default/erp-mock-api
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: release-erp-mock
+  description: Fictional order-to-cash mock ERP with versioned seed packs and guarded reset API.
+  annotations:
+    github.com/project-slug: Platform-all-the-things/release-erp-mock
+    org.profile: release
+spec:
+  type: service
+  lifecycle: production
+  owner: group:default/platform-foundation
+  system: system:default/hold-desk
+  providesApis:
+    - api:default/erp-mock-api
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: foundation-ui
+  description: Shared accessible React primitives and neutral multi-theme design system (themeA, themeB).
+  annotations:
+    github.com/project-slug: Platform-all-the-things/foundation-ui
+    org.profile: foundation
+spec:
+  type: library
+  lifecycle: production
+  owner: group:default/platform-foundation
+  system: system:default/hold-desk
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: foundation-observability
+  description: OpenTelemetry, Prometheus, Loki, Tempo, and Control Tower Grafana dashboards as code.
+  annotations:
+    github.com/project-slug: Platform-all-the-things/foundation-observability
+    org.profile: foundation
+spec:
+  type: service
+  lifecycle: production
+  owner: group:default/platform-foundation
+  system: system:default/hold-desk
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: foundation-cluster
+  description: Cluster adapters, kind config, platform-service Helm library, and developer portal.
+  annotations:
+    github.com/project-slug: Platform-all-the-things/foundation-cluster
+    org.profile: foundation
+spec:
+  type: service
+  lifecycle: production
+  owner: group:default/platform-foundation
+  system: system:default/hold-desk
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: release-platform-registry
+  description: Git-backed skill, stage, and MCP tool grant registry for Hold Desk stages.
+  annotations:
+    github.com/project-slug: Platform-all-the-things/release-platform-registry
+    org.profile: release
+spec:
+  type: service
+  lifecycle: production
+  owner: group:default/platform-foundation
+  system: system:default/hold-desk
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: hold-desk-backend-api
+  description: Hold Desk REST API for recommendations, named human decisions, and audit history.
+spec:
+  type: openapi
+  lifecycle: production
+  owner: group:default/platform-foundation
+  system: system:default/hold-desk
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: erp-mock-api
+  description: Fictional order-to-cash ERP OpenAPI contract.
+spec:
+  type: openapi
+  lifecycle: production
+  owner: group:default/platform-foundation
+  system: system:default/hold-desk

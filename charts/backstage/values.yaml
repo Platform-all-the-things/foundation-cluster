@@ -1,0 +1,85 @@
+global:
+  cloud:
+    provider: ""
+    region: ""
+    nodeSelector: {}
+    tolerations: []
+  environment: ""
+  org:
+    profile: foundation
+    owner: platform-foundation
+    repo: foundation-cluster
+
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 1
+
+# Multi-arch (amd64 and arm64) Node 22 Alpine image, pinned by OCI index digest.
+image:
+  repository: docker.io/library/node
+  tag: "22-alpine"
+  digest: "sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400"
+
+containerPort: 7007
+args:
+  - node
+  - /opt/backstage/server.mjs
+env:
+  - name: PORT
+    value: "7007"
+  - name: CATALOG_DIR
+    value: /etc/backstage/catalog
+
+podSecurityContext:
+  runAsUser: 1000
+  fsGroup: 1000
+
+serviceAccount:
+  create: true
+  name: ""
+  automountToken: false
+  cloudIdentity: ""
+
+service:
+  type: ClusterIP
+  port: 7007
+  internal: true
+  loadBalancerSourceRanges: []
+
+telemetry:
+  otlpEndpoint: ""
+
+podAnnotations: {}
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 250m
+    memory: 192Mi
+
+probes:
+  readiness:
+    httpGet:
+      path: /healthcheck
+      port: http
+    periodSeconds: 5
+  liveness:
+    httpGet:
+      path: /healthcheck
+      port: http
+    periodSeconds: 20
+
+extraVolumes: []
+extraVolumeMounts:
+  - name: backstage-app
+    mountPath: /opt/backstage
+    readOnly: true
+  - name: backstage-catalog
+    mountPath: /etc/backstage/catalog
+    readOnly: true
+
+test:
+  path: /api/catalog/entities

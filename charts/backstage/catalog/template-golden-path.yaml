@@ -1,0 +1,55 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: golden-path-platform-service
+  title: Golden-Path Platform Service
+  description: Scaffolds a new governed service or frontend using the platform-service Helm chart, digest-pinned container defaults, Apache-2.0 licence, and Backstage catalog-info.yaml.
+spec:
+  owner: group:default/platform-foundation
+  type: service
+  parameters:
+    - title: Service Identity and Governance Profile
+      required:
+        - repoName
+        - profile
+        - owner
+        - serviceType
+      properties:
+        repoName:
+          title: Repository Name
+          type: string
+          pattern: "^(release|foundation|tooling|governance|sandbox)-[a-z0-9]+(-[a-z0-9]+)*$"
+        profile:
+          title: Governance Profile
+          type: string
+          enum:
+            - release
+            - foundation
+            - tooling
+            - governance
+            - sandbox
+        owner:
+          title: Owning Team
+          type: string
+          pattern: "^[a-z][a-z0-9-]*$"
+        serviceType:
+          title: Component Type
+          type: string
+          enum:
+            - service
+            - website
+            - library
+        imageTag:
+          title: Base Image Tag
+          type: string
+          default: "22-alpine"
+  steps:
+    - id: fetch-skeleton
+      name: Fetch Golden-Path Skeleton
+      action: fetch:template
+    - id: governance-validate
+      name: Validate Naming Grammar and Chart Guards
+      action: platform:governance-validate
+    - id: catalog-register
+      name: Register Entity in Backstage Catalog
+      action: catalog:register
