@@ -1,3 +1,5 @@
+{{- include "shared-postgres.validate" . -}}
+{{- if eq (include "shared-postgres.bootstrapEnabled" .) "true" }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -29,8 +31,13 @@ spec:
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
+                  {{- if eq (include "shared-postgres.external" .) "true" }}
+                  name: {{ .Values.external.adminSecret.name }}
+                  key: {{ .Values.external.adminSecret.key }}
+                  {{- else }}
                   name: {{ include "shared-postgres.credentialsName" . }}
                   key: superuser
+                  {{- end }}
             {{- range $i, $db := .Values.databases }}
             - name: PW_{{ $i }}_OWNER
               valueFrom:
@@ -61,3 +68,4 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 16Mi
+{{- end }}

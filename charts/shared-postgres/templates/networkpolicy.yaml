@@ -1,3 +1,5 @@
+{{- include "shared-postgres.validate" . -}}
+{{- if eq (include "shared-postgres.external" .) "false" }}
 {{- if .Values.networkPolicy.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -21,4 +23,5 @@ spec:
       ports:
         - protocol: TCP
           port: {{ .Values.service.port }}
+{{- end }}
 {{- end }}

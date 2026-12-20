@@ -13,4 +13,12 @@ global:
       parameters:
         skuName: StandardSSD_LRS
       allowVolumeExpansion: true
+    # Managed database (staging and production). Azure Database for PostgreSQL flexible server, private access.
+    # The host is a placeholder: set it at install time from the IaC output. Nothing is provisioned here.
+    database:
+      kind: azure-database
+      host: flexible-server.postgres.database.azure.com.invalid
+      port: 5432
+      sslmode: require
+      adminUser: pgadmin
     installable: true

@@ -1,4 +1,6 @@
 global:
   environment: production
-persistence:
-  size: 10Gi
+mode: external
+external:
+  adminSecret: {name: shared-postgres-admin, key: password}   # created out of band (secret store); never in git
+  bootstrap: true

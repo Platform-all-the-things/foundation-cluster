@@ -12,6 +12,21 @@ global:
     owner: platform-foundation
     repo: foundation-cluster
 
+# Where the database lives.
+#   in-cluster  a single StatefulSet in this namespace (local and test tiers only).
+#   external    a managed database (Cloud SQL, Azure Database for PostgreSQL, RDS). No StatefulSet is
+#               rendered; the same connection-string Secrets point at the managed endpoint.
+# Empty means in-cluster. A production render refuses in-cluster. Nothing is provisioned in the cloud here.
+mode: ""
+external:
+  host: ""                     # default: global.cloud.database.host (set by the adapter or at install time)
+  port: 0                      # default: global.cloud.database.port
+  sslmode: ""                  # default: global.cloud.database.sslmode (require, verify-ca or verify-full)
+  adminUser: ""                # default: global.cloud.database.adminUser
+  adminSecret: {name: "", key: password}   # existing Secret with the admin password, used only by the bootstrap Job
+  bootstrap: true              # create each service's database and logins with the admin login
+  credentialsSecret: ""        # alternative: databases and logins already exist (IaC); an existing Secret holds each login's password under <db>_owner / <db>_readwrite
+
 nameOverride: ""
 fullnameOverride: ""
 
