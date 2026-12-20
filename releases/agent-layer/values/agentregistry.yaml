@@ -1,0 +1,9 @@
+# agentregistry 0.5.0 on the shared Postgres: the bundled dev Postgres is off.
+# The shared-postgres chart writes Secret agentregistry-postgres with key AGENT_REGISTRY_DATABASE_URL.
+database:
+  postgres:
+    type: external
+    external:
+      secretRef:
+        name: agentregistry-postgres
+        key: AGENT_REGISTRY_DATABASE_URL

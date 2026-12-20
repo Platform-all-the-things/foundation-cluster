@@ -1,0 +1,40 @@
+# Gateway API front door for the agent layer: one agentgateway Gateway for agent and tool traffic.
+# The generated Service is forced to ClusterIP so nothing is exposed to the internet by default
+# (reach it with port-forward, or add an allowlisted internal LoadBalancer per cloud later).
+# Plain HTTP for the first run. The SPIFFE listener variant is
+# spikes/d15-agent-suite/examples/gateway-spiffe.yaml; it is added once SPIRE is installed.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayParameters
+metadata:
+  name: private
+  labels:
+    org.profile: tooling
+    org.owner: platform-foundation
+    org.repo: foundation-cluster
+spec:
+  service:
+    spec:
+      type: ClusterIP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: agents-gw
+  labels:
+    org.profile: tooling
+    org.owner: platform-foundation
+    org.repo: foundation-cluster
+spec:
+  gatewayClassName: agentgateway
+  infrastructure:
+    parametersRef:
+      group: agentgateway.dev
+      kind: AgentgatewayParameters
+      name: private
+  listeners:
+    - name: http
+      port: 8080
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Same

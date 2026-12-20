@@ -1,0 +1,14 @@
+# kagent 1.1.0. Database: the shared Postgres chart writes the Secrets this chart reads by
+# default (kagent-postgres-owner, kagent-postgres-readwrite), so nothing is set here.
+# Model provider: the Secret `kagent-openai` (key OPENAI_API_KEY) is created out of band and
+# never in git. Point baseUrl at a LiteLLM or other OpenAI-compatible proxy when one exists.
+providers:
+  default: openAI
+  openAI:
+    apiKeySecretRef: kagent-openai
+    apiKeySecretKey: OPENAI_API_KEY
+# Agent Substrate stays optional and off the happy path (D15).
+substrateWorkerPool:
+  create: false
+harnesses:
+  enabled: false
