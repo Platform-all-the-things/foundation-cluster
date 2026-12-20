@@ -28,32 +28,29 @@ spec:
             rego: |
               package k8sallowedimages
 
-              import rego.v1
+              containers[c] { c := input.review.object.spec.containers[_] }
+              containers[c] { c := input.review.object.spec.initContainers[_] }
+              containers[c] { c := input.review.object.spec.ephemeralContainers[_] }
 
-              containers contains c if some c in input.review.object.spec.containers
-              containers contains c if some c in object.get(input.review.object.spec, "initContainers", [])
-              containers contains c if some c in object.get(input.review.object.spec, "ephemeralContainers", [])
-
-              registry(image) := host if {
-                parts := split(image, "/")
+              has_host(parts) {
                 count(parts) > 1
                 regex.match(`[.:]|^localhost$`, parts[0])
+              }
+
+              registry(image) = host {
+                parts := split(image, "/")
+                has_host(parts)
                 host := parts[0]
               }
 
-              registry(image) := "docker.io" if {
+              registry(image) = "docker.io" {
                 parts := split(image, "/")
                 not has_host(parts)
               }
 
-              has_host(parts) if {
-                count(parts) > 1
-                regex.match(`[.:]|^localhost$`, parts[0])
-              }
+              has_digest(image) { regex.match(`@sha256:[0-9a-f]{64}$`, image) }
 
-              has_digest(image) if regex.match(`@sha256:[0-9a-f]{64}$`, image)
-
-              tag(image) := t if {
+              tag(image) = t {
                 ref := split(image, "@")[0]
                 segs := split(ref, "/")
                 last := segs[count(segs) - 1]
@@ -61,29 +58,31 @@ spec:
                 t := split(last, ":")[1]
               }
 
-              violation contains {"msg": msg} if {
-                some c in containers
-                not registry(c.image) in input.parameters.registries
+              registry_allowed(image) { input.parameters.registries[_] == registry(image) }
+
+              violation[{"msg": msg}] {
+                c := containers[_]
+                not registry_allowed(c.image)
                 msg := sprintf("container %q: image %q comes from registry %q, which is not allowed", [c.name, c.image, registry(c.image)])
               }
 
-              violation contains {"msg": msg} if {
-                some c in containers
+              violation[{"msg": msg}] {
+                c := containers[_]
                 not has_digest(c.image)
                 not tag(c.image)
                 msg := sprintf("container %q: image %q has neither a tag nor a digest", [c.name, c.image])
               }
 
-              violation contains {"msg": msg} if {
-                some c in containers
+              violation[{"msg": msg}] {
+                c := containers[_]
                 not has_digest(c.image)
                 tag(c.image) == "latest"
                 msg := sprintf("container %q: image %q uses :latest", [c.name, c.image])
               }
 
-              violation contains {"msg": msg} if {
-                input.parameters.requireDigest
-                some c in containers
+              violation[{"msg": msg}] {
+                input.parameters.requireDigest == true
+                c := containers[_]
                 not has_digest(c.image)
                 msg := sprintf("container %q: image %q is not pinned by digest", [c.name, c.image])
               }
