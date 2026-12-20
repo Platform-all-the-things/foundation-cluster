@@ -28,5 +28,6 @@ jobs:
         if: failure()
         run: |
           kubectl get pods,svc,endpoints,hpa -A -o wide || true
+          kubectl -n kube-system logs -l app.kubernetes.io/name=metrics-server --tail=50 || true
           kubectl -n foundation-resilience describe hpa,deploy,pods || true
           kubectl get events -A --sort-by=.lastTimestamp | tail -50 || true

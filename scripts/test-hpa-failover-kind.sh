@@ -64,8 +64,6 @@ echo "${METRICS_SERVER_SHA256}  ${TMP}/metrics-server-3.14.0.tgz" | sha256sum -c
 helm upgrade --install metrics-server "$TMP/metrics-server-3.14.0.tgz" \
   -n kube-system \
   --set "args[0]=--kubelet-insecure-tls" \
-  --set "args[1]=--kubelet-preferred-address-types=InternalIP" \
-  --set "args[2]=--metric-resolution=10s" \
   --wait --timeout 3m >/dev/null
 
 for _ in $(seq 1 40); do
