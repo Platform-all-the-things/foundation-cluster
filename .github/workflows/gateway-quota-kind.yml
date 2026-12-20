@@ -1,0 +1,41 @@
+name: gateway-quota-kind
+
+on:
+  pull_request:
+    paths:
+      - tests/gateway-quota/**
+      - scripts/test-gateway-quota-kind.sh
+      - .github/workflows/gateway-quota-kind.yml
+  push:
+    branches: [main]
+    paths:
+      - tests/gateway-quota/**
+      - scripts/test-gateway-quota-kind.sh
+
+permissions:
+  contents: read
+
+jobs:
+  gateway-quota:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: gateway-quota
+      - name: Per-agent quota at the gateway
+        run: |
+          python3 -m pip install --user "pyyaml==6.0.3"
+          scripts/test-gateway-quota-kind.sh
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl -n tooling-agents get gateway,httproute,agentgatewaypolicy -o yaml | head -200 || true
+          kubectl -n tooling-agents logs deploy/agents-gw --tail=80 || true
