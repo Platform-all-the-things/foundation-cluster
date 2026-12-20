@@ -1,0 +1,12 @@
+apiVersion: v2
+name: gateway-tls
+description: Standalone Gateway API TLS and cert-manager self-signed issuer adapter chart with test backend, HTTPRoute, and helm test (capability row 7.1).
+type: application
+version: 0.1.0
+appVersion: "22-alpine"
+home: https://github.com/Platform-all-the-things/foundation-cluster
+sources:
+  - https://github.com/Platform-all-the-things/foundation-cluster
+annotations:
+  org.profile: foundation
+  org.owner: platform-foundation

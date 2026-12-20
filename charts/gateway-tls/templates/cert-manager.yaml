@@ -1,0 +1,29 @@
+{{- if .Values.certManager.enabled }}
+{{- include "gateway-tls.validate" . -}}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ include "gateway-tls.issuerName" . }}
+  labels:
+    {{- include "gateway-tls.labels" . | nindent 4 }}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "gateway-tls.fullname" . }}-cert
+  labels:
+    {{- include "gateway-tls.labels" . | nindent 4 }}
+spec:
+  secretName: {{ include "gateway-tls.tlsSecretName" . }}
+  duration: {{ .Values.certManager.duration | quote }}
+  renewBefore: {{ .Values.certManager.renewBefore | quote }}
+  commonName: {{ .Values.certManager.commonName | quote }}
+  dnsNames:
+    {{- toYaml .Values.certManager.dnsNames | nindent 4 }}
+  issuerRef:
+    name: {{ include "gateway-tls.issuerName" . }}
+    kind: Issuer
+    group: cert-manager.io
+{{- end }}

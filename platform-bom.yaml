@@ -36,6 +36,13 @@ charts:
   cloud-adapter:
     version: "0.1.0"
     appVersion: "0.1.0"
+  gateway-tls:
+    version: "0.1.0"
+    appVersion: "22-alpine"
+    image:
+      repository: docker.io/library/node
+      tag: "22-alpine"
+      digest: sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
   platform-service:
     version: "0.1.0"
   shared-postgres:

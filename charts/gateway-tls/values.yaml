@@ -1,0 +1,70 @@
+global:
+  cloud:
+    provider: ""
+    region: ""
+    nodeSelector: {}
+    tolerations: []
+  environment: ""
+  org:
+    profile: foundation
+    owner: platform-foundation
+    repo: foundation-cluster
+
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 1
+
+# Multi-arch (amd64 and arm64) Node 22 Alpine image, pinned by OCI index digest.
+image:
+  repository: docker.io/library/node
+  tag: "22-alpine"
+  digest: "sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400"
+
+containerPort: 8080
+
+podSecurityContext:
+  runAsUser: 1000
+  fsGroup: 1000
+
+serviceAccount:
+  create: true
+  name: ""
+  automountToken: false
+
+service:
+  type: ClusterIP
+  port: 80
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 32Mi
+  limits:
+    cpu: 100m
+    memory: 96Mi
+
+# Gateway API and cert-manager CRDs are enabled in clusters where those CRDs
+# and controllers are installed (such as the kind gateway-tls CI workflow).
+certManager:
+  enabled: false
+  issuerName: ""
+  commonName: "gateway-tls.local.invalid"
+  dnsNames:
+    - "gateway-tls.local.invalid"
+  secretName: ""
+  duration: "24h"
+  renewBefore: "4h"
+
+gateway:
+  enabled: false
+  gatewayClassName: "agentgateway"
+  hostname: "gateway-tls.local.invalid"
+  httpsPort: 8443
+  tls:
+    mode: "Terminate"
+    existingSecretName: ""
+  routePath: "/api/ping"
+  agentgatewayParameters:
+    enabled: true
+    serviceType: ClusterIP

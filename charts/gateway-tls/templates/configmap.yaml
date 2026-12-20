@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "gateway-tls.fullname" . }}-app
+  labels:
+    {{- include "gateway-tls.labels" . | nindent 4 }}
+data:
+  server.mjs: |
+    import http from "node:http";
+    const port = Number(process.env.PORT || 8080);
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url || "/", "http://localhost");
+      if (url.pathname === "/healthz") {
+        const body = JSON.stringify({ status: "ok", component: "gateway-tls-backend" });
+        res.writeHead(200, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
+        res.end(body);
+        return;
+      }
+      if (url.pathname === "/api/ping" || url.pathname === "/") {
+        const body = JSON.stringify({
+          status: "ok",
+          service: "gateway-tls-backend",
+          path: url.pathname,
+          host: req.headers.host || "",
+        });
+        res.writeHead(200, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
+        res.end(body);
+        return;
+      }
+      const body = JSON.stringify({ error: "not_found", path: url.pathname });
+      res.writeHead(404, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
+      res.end(body);
+    });
+    server.listen(port, "0.0.0.0", () => {
+      console.log(`gateway-tls-backend listening on ${port}`);
+    });

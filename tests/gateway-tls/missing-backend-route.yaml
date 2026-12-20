@@ -1,0 +1,25 @@
+# Negative test fixture for capability row 7.1:
+# An HTTPRoute pointing to a missing backend Service must report ResolvedRefs=False (BackendNotFound)
+# and refuse traffic cleanly instead of succeeding.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: gateway-tls-missing-backend
+  labels:
+    org.profile: foundation
+    org.owner: platform-foundation
+    org.repo: foundation-cluster
+spec:
+  parentRefs:
+    - name: gateway-tls-gw
+      sectionName: https
+  hostnames:
+    - "gateway-tls.local.invalid"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: "/missing-backend"
+      backendRefs:
+        - name: nonexistent-backend-svc
+          port: 80
