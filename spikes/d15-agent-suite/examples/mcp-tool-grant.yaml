@@ -1,0 +1,36 @@
+# Gate item 2 (agentgateway enforces a tool grant): example only, NOT yet exercised on a cluster.
+# Shape validated offline against the agentgateway 1.8.1 CRD schemas (see results/crd-validation.txt).
+# Grant model: the caller's identity (SPIFFE ID of the downstream mTLS client, or a JWT claim)
+# may call only the listed tools; list_tools is filtered the same way and other calls are denied.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  name: demo-tools
+  namespace: agents
+spec:
+  mcp:
+    targets:
+      - name: demo-tools
+        static:
+          host: demo-tools.agents.svc.cluster.local
+          port: 8080
+          protocol: StreamableHTTP
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: demo-tools-grants
+  namespace: agents
+spec:
+  targetRefs:
+    - group: agentgateway.dev
+      kind: AgentgatewayBackend
+      name: demo-tools
+  backend:
+    mcp:
+      authorization:
+        action: Allow
+        policy:
+          matchExpressions:
+            # agent "summarizer" is granted "fetch"; every other tool call is denied
+            - 'source.spiffeId == "spiffe://platform.example/ns/agents/sa/summarizer" && mcp.tool.name == "fetch"'

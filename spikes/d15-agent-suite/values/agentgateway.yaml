@@ -1,0 +1,3 @@
+# agentgateway 1.8.1 control plane (charts agentgateway-crds then agentgateway from cr.agentgateway.dev).
+# Defaults are enough for the spike. The proxy image (cr.agentgateway.dev/agentgateway:v1.8.1)
+# is started by the controller for each Gateway of class agentgateway; it follows the controller version.

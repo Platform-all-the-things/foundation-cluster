@@ -1,0 +1,53 @@
+# D15 spike: pinned versions (checked 2026-12-20 against upstream releases/registries).
+# "stable" = latest non-prerelease GitHub release. Image digests are the multi-arch index digests
+# from results/arch-results.tsv. Charts are pinned by version and by digest or sha256 of the .tgz.
+gateway-api:
+  version: v1.7.1                       # kubernetes-sigs/gateway-api, released 2026-12-18
+  manifest: https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.1/standard-install.yaml
+  sha256: cf9ea2a1d53aec68bacc6cc47985cdd8143b6fb217ef6e6944693555acb67f54
+  channel: standard                      # 10 CRDs; agentgateway 1.8.1 is built against v1.7.0
+agentgateway:
+  version: v1.8.1                        # agentgateway/agentgateway, released 2026-12-01, Apache-2.0
+  charts:
+    - ref: oci://cr.agentgateway.dev/charts/agentgateway-crds
+      version: v1.8.1
+      digest: sha256:52711651d4afe72d690bc2c500094054a0a63f665ccc85b50b76062487d4d408
+    - ref: oci://cr.agentgateway.dev/charts/agentgateway
+      version: v1.8.1
+      digest: sha256:cd6f775d60e421c877823c51b4b07bfedefae35d5c62eee0a40431794ba4f03a
+  values: values/agentgateway.yaml
+kagent:
+  version: 1.1.0                         # kagent-dev/kagent, released 2026-12-18, Apache-2.0
+  charts:
+    - ref: oci://ghcr.io/kagent-dev/kagent/helm/kagent-crds
+      version: 1.1.0
+      digest: sha256:d181713f787ef50a0f76a6edcb0f205c3c6ea50ee7e1ae6162f74bb572f0547a
+    - ref: oci://ghcr.io/kagent-dev/kagent/helm/kagent     # bundles kagent-tools 0.3.2, oauth2-proxy ~10.7.0
+      version: 1.1.0
+      digest: sha256:5fb0e75ce673aaf8d03cbe5b2b38e8c3ba13004fd7f9f07e820c649c57faca2e
+  values: values/kagent.yaml
+agentregistry:
+  version: v0.5.0                        # agentregistry-dev/agentregistry, released 2026-12-08, Apache-2.0
+  charts:
+    - ref: oci://ghcr.io/agentregistry-dev/agentregistry/charts/agentregistry
+      version: 0.5.0
+      digest: sha256:9cba246d85b666fc597d2e4a03785fb68b0b06077ff9371f27575d84208abd5c
+      tgz-sha256: 0d17936fb4bf900ea84ccc485e55e837712ff6d8acfd2d18c01dac25c9c7697b   # release asset
+  cli: arctl v0.5.0 (release assets for darwin/linux, amd64/arm64)
+  values: values/agentregistry.yaml
+spire:
+  version: 1.16.0                        # chart appVersion; upstream spiffe/spire latest is 1.16.1 (2026-12-14), chart not yet bumped
+  charts:                                # repo https://spiffe.github.io/helm-charts-hardened/ (not OCI)
+    - ref: spiffe/spire-crds
+      version: 0.6.1
+      tgz-sha256: ce982e63fc375e392b014fc99e621a55442ab886052413e9bb052f72d66580a8
+    - ref: spiffe/spire
+      version: 0.31.1
+      tgz-sha256: fadcfc86674c88d83fd3a7a0d6379933fd1f6b0e5cd31b292e6e9571917ef6af
+  values: values/spire.yaml
+agent-substrate:                         # optional (D15)
+  version: v1.1.0                        # agent-substrate/substrate, released 2026-12-15, Apache-2.0
+  helm-chart: none-in-stable-release     # chart (0.1.0 preview, new installs only) exists on main, not in v1.1.0
+  install: ate-setup (Go installer, needs docker + ko); see NOTES.md
+  images: ghcr.io/agent-substrate/substrate/{ateapi,atecontroller,ate-idp-server,atelet,atenet,podcertcontroller,objectstore-plugin,ateworker-gvisor,ateworker-microvm}:v1.1.0
+  requires: kubernetes >= 1.36 (PodCertificateRequest, ClusterTrustBundle), worker node kernel >= 6.7 (or 6.6.23+)

@@ -1,0 +1,15 @@
+# kagent 1.1.0 (chart oci://ghcr.io/kagent-dev/kagent/helm/kagent). Spike values, local kind.
+# Needs an external PostgreSQL: Secrets kagent-postgres-owner (key ownerConnectionString) and
+# kagent-postgres-readwrite (key readWriteConnectionString) must exist before install.
+# The chart ships no Postgres of its own (see NOTES.md, finding F3).
+providers:
+  default: openAI
+  openAI:
+    apiKeySecretRef: kagent-openai        # Secret created out of band; value never in git
+    apiKeySecretKey: OPENAI_API_KEY
+# Substrate stays off the happy path (D15): WorkerPool and Harnesses are rendered only when
+# Agent Substrate is installed (see values/substrate-notes in NOTES.md).
+substrateWorkerPool:
+  create: false
+harnesses:
+  enabled: false

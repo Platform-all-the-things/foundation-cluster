@@ -1,0 +1,7 @@
+agentgateway-crds     ok (4 objects)
+agentgateway          ok (9 objects)
+kagent-crds           ok (8 objects)
+kagent                ok (25 objects)
+agentregistry         ok (10 objects)
+spire-crds            ok (3 objects)
+spire                 ok (49 objects)
