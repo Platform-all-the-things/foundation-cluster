@@ -5,6 +5,8 @@ locals {
     org_repo    = var.org_repo
     environment = var.environment
   }
+  effective_ha_mode    = var.postgres_high_availability_mode != null ? var.postgres_high_availability_mode : (var.postgres_multi_zone ? "ZoneRedundant" : "SameZone")
+  effective_multi_zone = var.postgres_multi_zone && local.effective_ha_mode == "ZoneRedundant"
 }
 
 # --- Resource Group & Private Network Skeleton ---
@@ -156,18 +158,30 @@ resource "azurerm_postgresql_flexible_server" "this" {
   }
 
   high_availability {
-    mode                      = var.postgres_high_availability_mode
-    standby_availability_zone = var.postgres_high_availability_mode == "ZoneRedundant" ? var.postgres_standby_zone : null
+    mode                      = local.effective_ha_mode
+    standby_availability_zone = local.effective_ha_mode == "ZoneRedundant" ? var.postgres_standby_zone : null
   }
 
   lifecycle {
     precondition {
-      condition     = var.environment != "production" || var.postgres_high_availability_mode == "ZoneRedundant"
+      condition     = var.environment != "production" || var.postgres_multi_zone == true
+      error_message = "production managed PostgreSQL requires postgres_multi_zone = true (multiZone must not be false)."
+    }
+    precondition {
+      condition     = var.environment != "production" || local.effective_ha_mode == "ZoneRedundant"
       error_message = "production managed PostgreSQL requires ZoneRedundant high availability."
     }
     precondition {
-      condition     = var.postgres_high_availability_mode != "ZoneRedundant" || var.postgres_zone != var.postgres_standby_zone
+      condition     = local.effective_ha_mode != "ZoneRedundant" || var.postgres_zone != var.postgres_standby_zone
       error_message = "ZoneRedundant high availability requires standby_availability_zone to differ from primary zone."
+    }
+    precondition {
+      condition     = var.database_rpo_minutes <= var.tier_rpo_targets_minutes[var.environment]
+      error_message = "database_rpo_minutes (${var.database_rpo_minutes}) exceeds the ${var.environment} tier target (${var.tier_rpo_targets_minutes[var.environment]} minutes)."
+    }
+    precondition {
+      condition     = var.database_rto_minutes <= var.tier_rto_targets_minutes[var.environment]
+      error_message = "database_rto_minutes (${var.database_rto_minutes}) exceeds the ${var.environment} tier target (${var.tier_rto_targets_minutes[var.environment]} minutes)."
     }
   }
 
