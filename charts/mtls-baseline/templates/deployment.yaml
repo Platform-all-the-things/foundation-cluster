@@ -14,7 +14,6 @@ spec:
     metadata:
       labels:
         {{- include "mtls-baseline.labels" . | nindent 8 }}
-        {{- include "mtls-baseline.selectorLabels" . | nindent 8 }}
     spec:
       serviceAccountName: {{ include "mtls-baseline.serviceAccountName" . }}
       automountServiceAccountToken: {{ .Values.serviceAccount.automountToken }}
