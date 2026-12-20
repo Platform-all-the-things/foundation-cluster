@@ -2,6 +2,8 @@
 # The values are kept realistic so the rendered manifests validate, but scripts/install.sh
 # refuses this provider. Assumes the EBS CSI driver add-on and IRSA or Pod Identity.
 global:
+  org:
+    owner: platform-foundation
   cloud:
     provider: eks
     region: ""
@@ -21,3 +23,16 @@ global:
       sslmode: require
       adminUser: postgres
     installable: false
+
+# Platform namespaces (<profile>-<subject>), input to the cloud-adapter chart.
+namespaces:
+  - name: foundation-smoke
+    owner: platform-foundation
+  - name: release-app-triage
+    owner: backend
+  - name: release-platform-gateway
+    owner: platform-foundation
+  - name: tooling-agents
+    owner: platform-foundation
+  - name: foundation-agentgateway
+    owner: platform-foundation

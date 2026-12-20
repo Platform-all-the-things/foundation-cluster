@@ -1,0 +1,32 @@
+# SAMPLE client config (a fictional client): proves the core renders with another org identity. Cloud adapter: Amazon EKS. RENDER AND LINT ONLY: no install target in this showcase.
+# The values are kept realistic so the rendered manifests validate, but scripts/install.sh
+# refuses this provider. Assumes the EBS CSI driver add-on and IRSA or Pod Identity.
+global:
+  org:
+    owner: acme-platform
+  cloud:
+    provider: eks
+    region: ""
+    nodeSelector:
+      kubernetes.io/os: linux
+    tolerations: []
+    storage:
+      provisioner: ebs.csi.aws.com
+      parameters:
+        type: gp3
+      allowVolumeExpansion: true
+    # Managed database (staging and production). Amazon RDS for PostgreSQL. Render only: EKS is never installed.
+    database:
+      kind: rds
+      host: rds-endpoint.invalid
+      port: 5432
+      sslmode: require
+      adminUser: postgres
+    installable: false
+
+# Platform namespaces (<profile>-<subject>), input to the cloud-adapter chart.
+namespaces:
+  - name: foundation-smoke
+    owner: acme-platform
+  - name: release-orders
+    owner: acme-orders

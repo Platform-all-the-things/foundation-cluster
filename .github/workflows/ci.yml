@@ -17,6 +17,15 @@ jobs:
       kind-install: true
       extra-check: scripts/guard-checks.sh
 
+  # The same charts, another client: owner and namespaces come from the sample client config, not from the core.
+  charts-sample-client:
+    uses: Platform-all-the-things/governance-org/.github/workflows/helm-chart-ci.yml@main
+    with:
+      governance-ref: main
+      adapters-path: clients/sample/adapters
+      providers: local gke
+      kind-install: false
+
   kind-install-arm64:
     runs-on: ubuntu-24.04-arm
     steps:

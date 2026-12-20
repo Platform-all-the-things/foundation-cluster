@@ -1,0 +1,33 @@
+# SAMPLE client config (a fictional client): proves the core renders with another org identity. Cloud adapter: Azure Kubernetes Service. Install target 3.
+# Assumes the Azure Disk CSI driver (on by default) and, for cloudIdentity,
+# the OIDC issuer plus Microsoft Entra Workload ID enabled on the cluster.
+global:
+  org:
+    owner: acme-platform
+  cloud:
+    provider: aks
+    region: ""            # e.g. malaysiawest; informational, set at install time
+    nodeSelector:
+      kubernetes.io/os: linux
+    tolerations: []
+    storage:
+      provisioner: disk.csi.azure.com
+      parameters:
+        skuName: StandardSSD_LRS
+      allowVolumeExpansion: true
+    # Managed database (staging and production). Azure Database for PostgreSQL flexible server, private access.
+    # The host is a placeholder: set it at install time from the IaC output. Nothing is provisioned here.
+    database:
+      kind: azure-database
+      host: flexible-server.postgres.database.azure.com.invalid
+      port: 5432
+      sslmode: require
+      adminUser: pgadmin
+    installable: true
+
+# Platform namespaces (<profile>-<subject>), input to the cloud-adapter chart.
+namespaces:
+  - name: foundation-smoke
+    owner: acme-platform
+  - name: release-orders
+    owner: acme-orders

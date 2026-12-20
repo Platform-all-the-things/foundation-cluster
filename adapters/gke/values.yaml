@@ -2,6 +2,8 @@
 # Assumes a Standard or Autopilot cluster with the Compute Engine persistent disk CSI driver
 # (on by default) and Workload Identity Federation for GKE enabled.
 global:
+  org:
+    owner: platform-foundation
   cloud:
     provider: gke
     region: ""            # e.g. asia-southeast1; informational, set at install time
@@ -22,3 +24,16 @@ global:
       sslmode: require
       adminUser: postgres
     installable: true
+
+# Platform namespaces (<profile>-<subject>), input to the cloud-adapter chart.
+namespaces:
+  - name: foundation-smoke
+    owner: platform-foundation
+  - name: release-app-triage
+    owner: backend
+  - name: release-platform-gateway
+    owner: platform-foundation
+  - name: tooling-agents
+    owner: platform-foundation
+  - name: foundation-agentgateway
+    owner: platform-foundation
