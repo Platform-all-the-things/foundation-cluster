@@ -5,14 +5,14 @@
 
 The profile is the client's policy; the facts are read from the adapter values the install will use
 (global.cloud.region, global.cloud.database.{multiZone,rpoMinutes,rtoMinutes}, global.cloud.keys.*).
-Rules: RESIDENCY, MULTI_ZONE_DB, RPO, RTO, KEYS_CMK, KEY_ROTATION. A rule is waived only by an exception that names the rule,
+Rules: RESIDENCY, MULTI_ZONE_DB, RPO, RTO, KEYS_CMK, KEY_ROTATION, RETENTION_AUDIT, RETENTION_PERSONAL_DATA (global.data.retention.{auditDays,personalDataDays}). A rule is waived only by an exception that names the rule,
 a reason, an approver and a future expiry. The local tier is never checked against residency or availability.
 Exit 0 ok, 1 violations, 2 the profile itself is invalid.
 """
 import argparse, datetime, sys
 import yaml
 
-RULES = ("RESIDENCY", "MULTI_ZONE_DB", "RPO", "RTO", "KEYS_CMK", "KEY_ROTATION")
+RULES = ("RESIDENCY", "MULTI_ZONE_DB", "RPO", "RTO", "KEYS_CMK", "KEY_ROTATION", "RETENTION_AUDIT", "RETENTION_PERSONAL_DATA")
 PROVIDERS = ("gke", "aks", "eks")
 
 
@@ -26,6 +26,10 @@ def load_profile(path):
         p = yaml.safe_load(open(path))
     except FileNotFoundError:
         bad_profile(f"{path} not found (supplied by the client config)")
+    return load_profile_from(p)
+
+
+def load_profile_from(p):
     if not isinstance(p, dict) or p.get("version") != 1 or not isinstance(p.get("name"), str) or not p["name"]:
         bad_profile("needs version: 1 and a name")
     res = p.get("residency", {})
@@ -48,6 +52,10 @@ def load_profile(path):
         bad_profile("keys.customer_managed must be required or optional")
     if "max_rotation_days" in keys and not (isinstance(keys["max_rotation_days"], int) and 0 < keys["max_rotation_days"] <= 730):
         bad_profile("keys.max_rotation_days must be between 1 and 730")
+    ret = p.get("retention", {})
+    for k in ("audit_days_min", "personal_data_days_max"):
+        if k in ret and not (isinstance(ret[k], int) and not isinstance(ret[k], bool) and 0 < ret[k] <= 36500):
+            bad_profile(f"retention.{k} must be a whole number of days between 1 and 36500")
     for e in p.get("exceptions", []) or []:
         if not isinstance(e, dict) or e.get("rule") not in RULES:
             bad_profile(f"exception rule must be one of {', '.join(RULES)}")
@@ -112,6 +120,16 @@ def check(profile, facts, tier, provider, today):
         rot = keys.get("rotationDays")
         if not isinstance(rot, int) or rot <= 0 or rot > mx:
             violate("KEY_ROTATION", f"rotationDays must be 1..{mx}, got {rot!r}")
+    rp = profile.get("retention", {})
+    data = ((facts.get("global", {}).get("data", {}) or {}).get("retention", {}) or {})
+    if "audit_days_min" in rp:
+        have = data.get("auditDays")
+        if not isinstance(have, int) or have < rp["audit_days_min"]:
+            violate("RETENTION_AUDIT", f"audit records must be kept at least {rp['audit_days_min']} days; global.data.retention.auditDays is {have!r}")
+    if "personal_data_days_max" in rp:
+        have = data.get("personalDataDays")
+        if not isinstance(have, int) or have > rp["personal_data_days_max"]:
+            violate("RETENTION_PERSONAL_DATA", f"personal data must be deleted within {rp['personal_data_days_max']} days; global.data.retention.personalDataDays is {have!r}")
     return problems, notes
 
 
