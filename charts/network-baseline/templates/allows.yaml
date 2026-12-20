@@ -1,0 +1,40 @@
+{{- range .Values.allows }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .name }}-ingress
+  labels:
+    {{- include "network-baseline.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml .server | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- toYaml .client | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: {{ .port }}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .name }}-egress
+  labels:
+    {{- include "network-baseline.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml .client | nindent 6 }}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- toYaml .server | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: {{ .port }}}
+{{- end }}
