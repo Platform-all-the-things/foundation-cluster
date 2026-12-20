@@ -1,0 +1,17 @@
+apiVersion: v2
+name: shared-postgres
+description: One small shared PostgreSQL for the platform's in-cluster services (agent layer first). Per-service databases and roles, generated credentials and ready-made connection-string Secrets. Single instance, no backups; not a managed database.
+type: application
+version: 0.1.0
+appVersion: "18"
+home: https://github.com/Platform-all-the-things/foundation-cluster
+sources:
+  - https://github.com/Platform-all-the-things/foundation-cluster
+dependencies:
+  - name: platform-service
+    version: 0.1.0
+    repository: file://../platform-service
+keywords: [postgres, database, platform]
+annotations:
+  org.profile: foundation
+  org.owner: platform-foundation

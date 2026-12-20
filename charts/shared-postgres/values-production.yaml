@@ -1,0 +1,4 @@
+global:
+  environment: production
+persistence:
+  size: 10Gi
