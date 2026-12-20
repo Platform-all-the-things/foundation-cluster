@@ -1,0 +1,6 @@
+mtls-baseline installed in namespace {{ .Release.Namespace }}.
+  mTLS enabled: {{ .Values.mtls.enabled }}
+  cert-manager enabled: {{ .Values.certManager.enabled }}
+  service: {{ include "mtls-baseline.fullname" . }}:{{ include "mtls-baseline.servicePort" . }}
+
+Run `helm test {{ .Release.Name }} -n {{ .Release.Namespace }}` to verify connectivity.

@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mtls-baseline.fullname" . }}
+  labels:
+    {{- include "mtls-baseline.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "mtls-baseline.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: {{ ternary "https-mtls" "http" .Values.mtls.enabled }}
+      port: {{ include "mtls-baseline.servicePort" . }}
+      targetPort: {{ ternary "https-mtls" "http" .Values.mtls.enabled }}
+      protocol: TCP

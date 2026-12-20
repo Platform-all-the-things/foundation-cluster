@@ -1,0 +1,12 @@
+apiVersion: v2
+name: mtls-baseline
+description: Profile-based mesh-free mTLS baseline using cert-manager-issued server and client certificates with helm test and negative TLS checks.
+type: application
+version: 0.1.0
+appVersion: "22-alpine"
+home: https://github.com/Platform-all-the-things/foundation-cluster
+sources:
+  - https://github.com/Platform-all-the-things/foundation-cluster
+annotations:
+  org.profile: foundation
+  org.owner: platform-foundation

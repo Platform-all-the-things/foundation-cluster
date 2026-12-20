@@ -1,0 +1,111 @@
+{{- include "mtls-baseline.validate" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "mtls-baseline.fullname" . }}-app
+  labels:
+    {{- include "mtls-baseline.labels" . | nindent 4 }}
+data:
+  server.mjs: |
+    import fs from "node:fs";
+    import http from "node:http";
+    import https from "node:https";
+
+    const mtlsEnabled = process.env.MTLS_ENABLED === "true";
+    const port = Number(process.env.PORT || (mtlsEnabled ? "8443" : "8080"));
+    const minVersion = process.env.MIN_TLS_VERSION || "TLSv1.2";
+
+    function handler(req, res) {
+      if (mtlsEnabled) {
+        if (!req.socket.authorized) {
+          res.writeHead(401, { "content-type": "application/json" });
+          res.end(JSON.stringify({ ok: false, error: req.socket.authorizationError || "unauthorized" }));
+          return;
+        }
+        const peer = req.socket.getPeerCertificate();
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({
+          ok: true,
+          mtls: true,
+          clientCN: peer?.subject?.CN || "",
+          issuerCN: peer?.issuer?.CN || "",
+          serialNumber: peer?.serialNumber || "",
+          path: req.url || "/"
+        }));
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true, mtls: false, path: req.url || "/" }));
+    }
+
+    if (mtlsEnabled) {
+      const tlsDir = process.env.MTLS_CERT_DIR || "/etc/mtls";
+      const options = {
+        key: fs.readFileSync(`${tlsDir}/tls.key`),
+        cert: fs.readFileSync(`${tlsDir}/tls.crt`),
+        ca: fs.readFileSync(`${tlsDir}/ca.crt`),
+        requestCert: true,
+        rejectUnauthorized: true,
+        minVersion
+      };
+      https.createServer(options, handler).listen(port, "0.0.0.0", () => {
+        console.log(`mtls-baseline server listening with mTLS on :${port}`);
+      });
+    } else {
+      http.createServer(handler).listen(port, "0.0.0.0", () => {
+        console.log(`mtls-baseline server listening without mTLS (local profile) on :${port}`);
+      });
+    }
+  client.mjs: |
+    import fs from "node:fs";
+    import http from "node:http";
+    import https from "node:https";
+
+    const targetUrl = process.env.TARGET_URL;
+    if (!targetUrl) {
+      console.error("TARGET_URL is required");
+      process.exit(2);
+    }
+    const mtlsEnabled = process.env.MTLS_ENABLED === "true";
+    const parsed = new URL(targetUrl);
+
+    if (!mtlsEnabled) {
+      const req = http.get(parsed, (res) => {
+        let body = "";
+        res.on("data", (c) => { body += c; });
+        res.on("end", () => {
+          console.log(`HTTP ${res.statusCode} ${body}`);
+          process.exit(res.statusCode === 200 ? 0 : 1);
+        });
+      });
+      req.on("error", (err) => {
+        console.error(`HTTP_ERROR ${err.code || ""} ${err.message}`);
+        process.exit(1);
+      });
+    } else {
+      const options = {
+        hostname: parsed.hostname,
+        port: Number(parsed.port || 8443),
+        path: parsed.pathname || "/ping",
+        method: "GET",
+        ca: fs.readFileSync(process.env.CA_CERT || "/etc/mtls-client/ca.crt"),
+        rejectUnauthorized: true
+      };
+      if (process.env.CLIENT_CERT && process.env.CLIENT_KEY) {
+        options.cert = fs.readFileSync(process.env.CLIENT_CERT);
+        options.key = fs.readFileSync(process.env.CLIENT_KEY);
+      }
+      const req = https.request(options, (res) => {
+        let body = "";
+        res.on("data", (c) => { body += c; });
+        res.on("end", () => {
+          console.log(`HTTPS ${res.statusCode} ${body}`);
+          process.exit(res.statusCode === 200 ? 0 : 1);
+        });
+      });
+      req.on("error", (err) => {
+        console.error(`TLS_ERROR ${err.code || ""} ${err.message}`);
+        process.exit(1);
+      });
+      req.end();
+    }

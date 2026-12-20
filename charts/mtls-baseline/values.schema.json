@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["global", "image", "mtls"],
+  "properties": {
+    "global": {
+      "type": "object",
+      "required": ["cloud", "environment", "org"],
+      "properties": {
+        "cloud": {
+          "type": "object",
+          "required": ["provider"],
+          "properties": {
+            "provider": { "type": "string", "minLength": 1 },
+            "region": { "type": "string" },
+            "nodeSelector": { "type": "object" },
+            "tolerations": { "type": "array" }
+          }
+        },
+        "environment": { "type": "string", "enum": ["local", "staging", "production"] },
+        "org": {
+          "type": "object",
+          "required": ["profile", "owner", "repo"],
+          "properties": {
+            "profile": { "type": "string", "enum": ["release", "foundation", "tooling", "governance", "sandbox"] },
+            "owner": { "type": "string", "minLength": 1 },
+            "repo": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "nameOverride": { "type": "string" },
+    "fullnameOverride": { "type": "string" },
+    "replicaCount": { "type": "integer", "minimum": 1 },
+    "image": {
+      "type": "object",
+      "required": ["repository", "tag", "digest"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string", "minLength": 1, "not": { "const": "latest" } },
+        "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }
+      }
+    },
+    "podSecurityContext": {
+      "type": "object",
+      "properties": {
+        "runAsUser": { "type": "integer", "minimum": 1 },
+        "fsGroup": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "properties": {
+        "create": { "type": "boolean" },
+        "name": { "type": "string" },
+        "automountToken": { "type": "boolean" }
+      }
+    },
+    "service": {
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["ClusterIP"] },
+        "httpPort": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+        "mtlsPort": { "type": "integer", "minimum": 1024, "maximum": 65535 }
+      }
+    },
+    "resources": { "type": "object" },
+    "mtls": {
+      "type": "object",
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "minTlsVersion": { "type": "string", "enum": ["TLSv1.2", "TLSv1.3"] },
+        "serverSecretName": { "type": "string" },
+        "clientSecretName": { "type": "string" },
+        "clientCommonName": { "type": "string", "minLength": 1 }
+      }
+    },
+    "certManager": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "caCommonName": { "type": "string", "minLength": 1 },
+        "caDuration": { "type": "string", "minLength": 1 },
+        "caRenewBefore": { "type": "string", "minLength": 1 },
+        "leafDuration": { "type": "string", "minLength": 1 },
+        "leafRenewBefore": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}
