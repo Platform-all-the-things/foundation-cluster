@@ -1,0 +1,39 @@
+# SAMPLE client config (a fictional client): proves the core renders with another org identity. Cloud adapter: Google Kubernetes Engine. Install target 2.
+# Assumes a Standard or Autopilot cluster with the Compute Engine persistent disk CSI driver
+# (on by default) and Workload Identity Federation for GKE enabled.
+global:
+  org:
+    owner: acme-platform
+  cloud:
+    provider: gke
+    region: asia-southeast1
+    nodeSelector:
+      kubernetes.io/os: linux
+    tolerations: []
+    storage:
+      provisioner: pd.csi.storage.gke.io
+      parameters:
+        type: pd-balanced
+      allowVolumeExpansion: true
+    # Managed database (staging and production). Cloud SQL for PostgreSQL over private IP.
+    # The host is a placeholder: set it at install time from the IaC output. Nothing is provisioned here.
+    keys:
+      customerManaged: true
+      rotationDays: 180
+    database:
+      multiZone: true
+      rpoMinutes: 5
+      rtoMinutes: 30
+      kind: cloudsql
+      host: cloudsql-private-ip.invalid
+      port: 5432
+      sslmode: require
+      adminUser: postgres
+    installable: true
+
+# Platform namespaces (<profile>-<subject>), input to the cloud-adapter chart.
+namespaces:
+  - name: foundation-smoke
+    owner: acme-platform
+  - name: release-orders
+    owner: acme-orders

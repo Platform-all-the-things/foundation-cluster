@@ -1,0 +1,45 @@
+name: agent-grant-kind
+
+on:
+  pull_request:
+    paths:
+      - tests/agent-grant/**
+      - scripts/test-agent-grant-kind.sh
+      - .github/workflows/agent-grant-kind.yml
+  push:
+    branches: [main]
+    paths:
+      - tests/agent-grant/**
+      - scripts/test-agent-grant-kind.sh
+
+permissions:
+  contents: read
+
+jobs:
+  agent-grant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: agent-grant
+      - name: Tool-grant denial through kagent
+        run: |
+          python3 -m pip install --user "pyyaml==6.0.3"
+          scripts/test-agent-grant-kind.sh
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl -n tooling-agents get agent,modelconfig -o yaml | head -150 || true
+          kubectl -n tooling-agents logs deploy/grant-agent --tail=80 || true
+          kubectl -n tooling-agents logs deploy/grant-llm --tail=40 || true
+          kubectl -n tooling-agents logs deploy/fake-mcp --tail=40 || true
+          kubectl -n tooling-agents get remotemcpserver -o yaml | head -60 || true
+          kubectl -n tooling-agents logs deploy/kagent-controller --tail=100 || true
