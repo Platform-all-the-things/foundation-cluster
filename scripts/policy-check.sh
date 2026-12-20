@@ -15,7 +15,7 @@ T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 echo "ok   rego unit tests"
 
 cp -r charts "$T/charts"   # dependency build writes into the chart, keep the work tree clean
-helm dependency build "$T/charts/backstage" >/dev/null
+for c in smoke-check shared-postgres backstage; do helm dependency build "$T/charts/$c" >/dev/null; done
 mkdir "$T/out"
 for c in smoke-check shared-postgres backstage; do
   helm template t "$T/charts/$c" -f adapters/local/values.yaml --set global.environment=local >"$T/out/$c.yaml"
