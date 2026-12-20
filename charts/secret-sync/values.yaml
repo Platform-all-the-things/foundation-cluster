@@ -1,0 +1,30 @@
+global:
+  cloud:
+    provider: ""
+    region: ""
+  environment: ""
+  org:
+    profile: foundation
+    owner: platform-foundation
+    repo: foundation-cluster
+
+# The ESO CRDs must exist before this chart is installed. Off by default so a plain chart install on a
+# cluster without ESO (the chart CI render matrix has no CRD schemas) does not fail. The kind test and the
+# tier deploy turn it on with --set enabled=true; scripts/guard-checks.sh renders every provider that way.
+enabled: false
+
+store:
+  name: platform-secrets
+  # Fake provider, local only. key/value pairs the store serves. Refused in staging and production.
+  fake:
+    data: []        # - { key: demo/db-password, value: not-a-real-secret }
+  # Cloud secret manager settings per adapter.
+  gcp: { projectId: "" }
+  azure: { vaultUrl: "" }
+  aws: { region: "" }
+
+# One entry per Kubernetes Secret to materialise.
+#   - name: db-credentials
+#     refreshInterval: 1h
+#     data: [ { secretKey: password, remoteKey: demo/db-password } ]
+externalSecrets: []

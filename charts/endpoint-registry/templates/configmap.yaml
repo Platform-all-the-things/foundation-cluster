@@ -1,0 +1,21 @@
+{{- $env := .Values.global.environment -}}
+{{- range $name, $e := .Values.endpoints -}}
+{{- if and (has $env (list "staging" "production")) (hasPrefix "http://" $e.url) -}}
+{{- fail (printf "endpoint-registry: endpoint %q uses plain http in %s" $name $env) -}}
+{{- end -}}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-endpoints
+  labels:
+    app.kubernetes.io/name: endpoint-registry
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    org.profile: {{ .Values.global.org.profile | quote }}
+    org.owner: {{ .Values.global.org.owner | quote }}
+data:
+  {{- range $name, $e := .Values.endpoints }}
+  {{ $name }}: {{ $e.url | quote }}
+  {{- end }}
+  index.json: {{ .Values.endpoints | toJson | quote }}

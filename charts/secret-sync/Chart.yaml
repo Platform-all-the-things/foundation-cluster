@@ -1,0 +1,12 @@
+apiVersion: v2
+name: secret-sync
+description: External Secrets Operator wiring. A SecretStore per tier (fake provider on kind, the cloud secret manager on gke, aks and eks) and ExternalSecrets that sync named keys into Kubernetes Secrets. Needs External Secrets Operator installed first.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+home: https://github.com/Platform-all-the-things/foundation-cluster
+sources:
+  - https://github.com/Platform-all-the-things/foundation-cluster
+annotations:
+  org.profile: foundation
+  org.owner: platform-foundation

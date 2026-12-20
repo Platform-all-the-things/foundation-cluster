@@ -1,0 +1,7 @@
+global:
+  environment: staging
+# Placeholders until the cloud exists; the tier deploy sets the real values and --set enabled=true.
+store:
+  gcp: { projectId: "project-id.invalid" }
+  azure: { vaultUrl: "https://vault.invalid" }
+  aws: { region: "region.invalid" }

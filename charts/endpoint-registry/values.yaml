@@ -1,0 +1,15 @@
+global:
+  cloud:
+    provider: ""
+    region: ""
+  environment: ""
+  org:
+    profile: foundation
+    owner: platform-foundation
+    repo: foundation-cluster
+
+# name -> { url, owner }. Plain http is allowed in the local tier only.
+endpoints:
+  otlp-http:    { url: "http://otel-collector.foundation-observability:4318", owner: platform-observability }
+  litellm:      { url: "http://litellm.release-hold-desk", owner: platform-foundation }
+  secret-store: { url: "external-secrets.io/v1/SecretStore/platform-secrets", owner: platform-foundation }
