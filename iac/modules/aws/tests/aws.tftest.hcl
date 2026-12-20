@@ -78,6 +78,52 @@ run "production_plan_valid" {
     condition     = aws_s3_bucket_object_lock_configuration.this.rule[0].default_retention[0].mode == "COMPLIANCE"
     error_message = "production S3 Object Lock must use COMPLIANCE mode"
   }
+
+  assert {
+    condition     = output.compliance_facts.global.cloud.database.multiZone == true
+    error_message = "production compliance_facts must expose global.cloud.database.multiZone = true"
+  }
+
+  assert {
+    condition     = output.compliance_facts.global.cloud.database.rpoMinutes == 5
+    error_message = "production compliance_facts must expose global.cloud.database.rpoMinutes = 5"
+  }
+
+  assert {
+    condition     = output.compliance_facts.global.cloud.database.rtoMinutes == 30
+    error_message = "production compliance_facts must expose global.cloud.database.rtoMinutes = 30"
+  }
+}
+
+run "staging_single_az_plan_valid" {
+  command = plan
+
+  variables {
+    environment          = "staging"
+    multi_az             = false
+    database_rpo_minutes = 60
+    database_rto_minutes = 240
+  }
+
+  assert {
+    condition     = aws_db_instance.this.multi_az == false
+    error_message = "staging should allow multi_az = false"
+  }
+
+  assert {
+    condition     = output.compliance_facts.global.cloud.database.multiZone == false
+    error_message = "staging compliance_facts must expose global.cloud.database.multiZone = false"
+  }
+
+  assert {
+    condition     = output.compliance_facts.global.cloud.database.rpoMinutes == 60
+    error_message = "staging compliance_facts must expose global.cloud.database.rpoMinutes = 60"
+  }
+
+  assert {
+    condition     = output.compliance_facts.global.cloud.database.rtoMinutes == 240
+    error_message = "staging compliance_facts must expose global.cloud.database.rtoMinutes = 240"
+  }
 }
 
 # --- Negative tests: public network access ---
@@ -246,5 +292,83 @@ run "neg_refuse_sandbox_profile" {
 
   expect_failures = [
     var.org_profile,
+  ]
+}
+
+# --- Negative tests: RPO/RTO tier targets (row 58) ---
+
+run "neg_refuse_production_rpo_above_target" {
+  command = plan
+
+  variables {
+    environment          = "production"
+    database_rpo_minutes = 10
+  }
+
+  expect_failures = [
+    aws_db_instance.this,
+  ]
+}
+
+run "neg_refuse_production_rto_above_target" {
+  command = plan
+
+  variables {
+    environment          = "production"
+    database_rto_minutes = 90
+  }
+
+  expect_failures = [
+    aws_db_instance.this,
+  ]
+}
+
+run "neg_refuse_staging_rpo_above_target" {
+  command = plan
+
+  variables {
+    environment          = "staging"
+    database_rpo_minutes = 120
+  }
+
+  expect_failures = [
+    aws_db_instance.this,
+  ]
+}
+
+run "neg_refuse_staging_rto_above_target" {
+  command = plan
+
+  variables {
+    environment          = "staging"
+    database_rto_minutes = 300
+  }
+
+  expect_failures = [
+    aws_db_instance.this,
+  ]
+}
+
+run "neg_refuse_zero_rpo_minutes" {
+  command = plan
+
+  variables {
+    database_rpo_minutes = 0
+  }
+
+  expect_failures = [
+    var.database_rpo_minutes,
+  ]
+}
+
+run "neg_refuse_zero_rto_minutes" {
+  command = plan
+
+  variables {
+    database_rto_minutes = 0
+  }
+
+  expect_failures = [
+    var.database_rto_minutes,
   ]
 }

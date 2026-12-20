@@ -37,3 +37,24 @@ output "bucket_arn" {
   description = "S3 Object Lock bucket ARN."
   value       = aws_s3_bucket.this.arn
 }
+
+output "compliance_facts" {
+  description = "Rendered facts structure matching scripts/check_compliance.py (global.cloud.database.{multiZone,rpoMinutes,rtoMinutes}, region, keys)."
+  value = {
+    global = {
+      cloud = {
+        provider = "eks"
+        region   = var.region
+        keys = {
+          customerManaged = true
+          rotationDays    = 365
+        }
+        database = {
+          multiZone  = var.multi_az
+          rpoMinutes = var.database_rpo_minutes
+          rtoMinutes = var.database_rto_minutes
+        }
+      }
+    }
+  }
+}

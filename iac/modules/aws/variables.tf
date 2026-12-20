@@ -172,9 +172,67 @@ variable "publicly_accessible" {
 }
 
 variable "multi_az" {
-  description = "Enables Multi-AZ deployment for RDS. Mandatory in production."
+  description = "Enables Multi-AZ deployment for RDS (global.cloud.database.multiZone). Mandatory in production."
   type        = bool
   default     = true
+}
+
+variable "database_rpo_minutes" {
+  description = "Configured Recovery Point Objective in minutes (global.cloud.database.rpoMinutes)."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.database_rpo_minutes >= 1 && floor(var.database_rpo_minutes) == var.database_rpo_minutes
+    error_message = "database_rpo_minutes must be a positive whole number."
+  }
+}
+
+variable "database_rto_minutes" {
+  description = "Configured Recovery Time Objective in minutes (global.cloud.database.rtoMinutes)."
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.database_rto_minutes >= 1 && floor(var.database_rto_minutes) == var.database_rto_minutes
+    error_message = "database_rto_minutes must be a positive whole number."
+  }
+}
+
+variable "tier_rpo_targets_minutes" {
+  description = "Maximum allowed RPO in minutes per deployment tier (aligned with compliance-profile.yaml availability.rpo_minutes)."
+  type        = map(number)
+  default = {
+    staging    = 60
+    production = 5
+  }
+
+  validation {
+    condition = (
+      contains(keys(var.tier_rpo_targets_minutes), "staging") &&
+      contains(keys(var.tier_rpo_targets_minutes), "production") &&
+      alltrue([for _, v in var.tier_rpo_targets_minutes : v >= 1 && floor(v) == v])
+    )
+    error_message = "tier_rpo_targets_minutes must define positive whole-number targets for staging and production."
+  }
+}
+
+variable "tier_rto_targets_minutes" {
+  description = "Maximum allowed RTO in minutes per deployment tier (aligned with compliance-profile.yaml availability.rto_minutes)."
+  type        = map(number)
+  default = {
+    staging    = 240
+    production = 60
+  }
+
+  validation {
+    condition = (
+      contains(keys(var.tier_rto_targets_minutes), "staging") &&
+      contains(keys(var.tier_rto_targets_minutes), "production") &&
+      alltrue([for _, v in var.tier_rto_targets_minutes : v >= 1 && floor(v) == v])
+    )
+    error_message = "tier_rto_targets_minutes must define positive whole-number targets for staging and production."
+  }
 }
 
 variable "storage_encrypted" {
