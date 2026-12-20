@@ -56,7 +56,8 @@ ok "no release in the ERP, recommendation noted"
 
 # Negative: the model is gone. The backend must not invent a recommendation, and still must not release.
 kubectl -n "$NS" scale deploy/stub-llm --replicas=0 >/dev/null
-sleep 5
+# Node as PID 1 ignores SIGTERM, so the old pod lingers until its grace period ends and open connections to it keep working.
+kubectl -n "$NS" wait --for=delete pod -l app=stub-llm --timeout=120s >/dev/null || die "the stub model pod did not go away"
 code="$(curl -s -m 120 -o /tmp/hop-bad.json -w '%{http_code}' -X POST http://localhost:18080/api/holds/H-2/recommend)"
 if [ "$code" = 200 ] && grep -q '"recommendation":"keep_hold"' /tmp/hop-bad.json; then die "backend returned a recommendation with the model down"; fi
 ok "model down: no invented recommendation (HTTP $code)"
