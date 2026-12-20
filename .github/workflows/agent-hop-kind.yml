@@ -1,0 +1,52 @@
+name: agent-hop-kind
+
+on:
+  pull_request:
+    paths:
+      - tests/agent-workflow/**
+      - scripts/test-agent-hop-kind.sh
+      - scripts/test-agent-workflow-kind.sh
+      - .github/workflows/agent-hop-kind.yml
+
+permissions:
+  contents: read
+
+jobs:
+  agent-hop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Platform-all-the-things/release-hold-desk-backend
+          path: .backend
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Platform-all-the-things/release-hold-desk-deploy
+          path: .deploy
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: agent-workflow
+      - name: Backend, bridge, kagent agent and stub model end to end
+        env:
+          BACKEND_DIR: .backend
+          DEPLOY_DIR: .deploy
+          KIND_CLUSTER: agent-workflow
+        run: |
+          python3 -m pip install --user "pyyaml==6.0.3"
+          scripts/test-agent-hop-kind.sh
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl -n tooling-agents get events --sort-by=.lastTimestamp | tail -25 || true
+          kubectl -n tooling-agents logs deploy/hold-desk-credit --tail=60 || true
+          kubectl -n tooling-agents logs deploy/stub-llm --tail=30 || true
