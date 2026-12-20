@@ -1,0 +1,83 @@
+# A tool server that offers a read tool and a write tool, and an agent granted only the read tool.
+apiVersion: v1
+kind: Service
+metadata: {name: fake-mcp, namespace: tooling-agents}
+spec:
+  selector: {app: fake-mcp}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: fake-mcp, namespace: tooling-agents}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: fake-mcp}}
+  template:
+    metadata: {labels: {app: fake-mcp}}
+    spec:
+      containers:
+        - name: mcp
+          image: node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+          command: ["node", "/app/fake-mcp.mjs"]
+          readinessProbe: {tcpSocket: {port: 8080}, periodSeconds: 2}
+          volumeMounts: [{name: code, mountPath: /app}]
+      volumes: [{name: code, configMap: {name: fake-mcp-code}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: grant-llm, namespace: tooling-agents}
+spec:
+  selector: {app: grant-llm}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: grant-llm, namespace: tooling-agents}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: grant-llm}}
+  template:
+    metadata: {labels: {app: grant-llm}}
+    spec:
+      containers:
+        - name: stub
+          image: node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+          command: ["node", "/app/stub-llm.mjs"]
+          readinessProbe: {httpGet: {path: /, port: 8080}, periodSeconds: 2}
+          volumeMounts: [{name: code, mountPath: /app}]
+      volumes: [{name: code, configMap: {name: grant-llm-code}}]
+---
+apiVersion: kagent.dev/v1alpha2
+kind: ModelConfig
+metadata: {name: grant-model, namespace: tooling-agents}
+spec:
+  provider: OpenAI
+  model: stub-model
+  apiKeySecret: kagent-openai
+  apiKeySecretKey: OPENAI_API_KEY
+  openAI:
+    baseUrl: http://grant-llm.tooling-agents.svc.cluster.local:8080/v1
+---
+apiVersion: kagent.dev/v1alpha2
+kind: RemoteMCPServer
+metadata: {name: fake-hold-desk-mcp, namespace: tooling-agents}
+spec:
+  description: Test tool server offering a read tool and a write tool.
+  url: http://fake-mcp.tooling-agents.svc.cluster.local:8080/mcp
+  protocol: STREAMABLE_HTTP
+---
+apiVersion: kagent.dev/v1alpha2
+kind: Agent
+metadata: {name: grant-agent, namespace: tooling-agents}
+spec:
+  type: Declarative
+  description: Granted exactly one read tool of the tool server; the write tool is not granted.
+  declarative:
+    modelConfig: grant-model
+    systemMessage: You recommend what to do with a credit hold. Answer with JSON.
+    tools:
+      - type: McpServer
+        mcpServer:
+          name: fake-hold-desk-mcp
+          kind: RemoteMCPServer
+          toolNames: [get_customer_credit]

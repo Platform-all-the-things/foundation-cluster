@@ -5,7 +5,7 @@ global:
   environment: ""
   org:
     profile: foundation
-    owner: platform-foundation
+    owner: ""
     repo: foundation-cluster
 
 # name -> { url, owner }. Plain http is allowed in the local tier only.

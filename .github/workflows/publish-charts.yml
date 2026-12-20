@@ -16,5 +16,6 @@ jobs:
       packages: write
       id-token: write
       attestations: write
+    # Empty: charts go to ghcr.io/<repository owner>/charts, so a client's copy publishes under its own org.
     with:
-      image-namespace: platform-all-the-things/charts
+      image-namespace: ""
