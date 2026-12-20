@@ -1,0 +1,43 @@
+name: availability-targets
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  rto-rpo-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install jsonschema
+        run: python3 -m pip install --user "jsonschema==4.23.0"
+      - name: Run availability target schema and checker unit tests
+        run: python3 -m unittest discover -s compliance/tests -p "test_check_rto_rpo.py" -v
+      - name: Positive CLI check against passing PITR drill fixture and manifest
+        run: |
+          python3 compliance/check_rto_rpo.py \
+            --targets compliance/profiles/rto-rpo.targets.json \
+            --schema compliance/schema/rto-rpo.schema.json \
+            --drill-result compliance/tests/fixtures/pitr-drill-pass-production.json \
+            --pitr-manifest compliance/tests/fixtures/pitr-manifest-sample.json
+      - name: Negative CLI check refuses fixtures exceeding RTO or RPO targets
+        run: |
+          if python3 compliance/check_rto_rpo.py \
+            --drill-result compliance/tests/fixtures/pitr-drill-fail-rto.json; then
+            echo "FAIL: expected RTO violation fixture to fail"
+            exit 1
+          fi
+          echo "ok   negative: RTO violation fixture refused"
+          if python3 compliance/check_rto_rpo.py \
+            --drill-result compliance/tests/fixtures/pitr-drill-fail-rpo.json; then
+            echo "FAIL: expected RPO violation fixture to fail"
+            exit 1
+          fi
+          echo "ok   negative: RPO violation fixture refused"
