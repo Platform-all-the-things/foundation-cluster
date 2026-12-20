@@ -1,0 +1,27 @@
+global:
+  cloud:
+    provider: ""
+    region: ""
+  environment: ""
+  org:
+    profile: foundation
+    owner: platform-foundation
+    repo: foundation-cluster
+
+# Namespace-wide default deny. Turning either off is refused in staging and production.
+defaultDeny:
+  ingress: true
+  egress: true
+
+# DNS egress to cluster DNS, so default-deny egress does not break name resolution.
+dns:
+  namespace: kube-system
+  podLabels:
+    k8s-app: kube-dns
+
+# One entry per allowed flow. The policy is rendered for the server (ingress) and the client (egress).
+# - name: web-from-client
+#   server: {app.kubernetes.io/name: web}
+#   client: {app.kubernetes.io/name: client}
+#   port: 8080
+allows: []

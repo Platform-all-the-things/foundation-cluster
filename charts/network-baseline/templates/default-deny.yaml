@@ -1,0 +1,41 @@
+{{- include "network-baseline.validate" . -}}
+{{- $types := list }}
+{{- if .Values.defaultDeny.ingress }}{{ $types = append $types "Ingress" }}{{ end }}
+{{- if .Values.defaultDeny.egress }}{{ $types = append $types "Egress" }}{{ end }}
+{{- if $types }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  labels:
+    {{- include "network-baseline.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes:
+    {{- range $types }}
+    - {{ . }}
+    {{- end }}
+{{- end }}
+{{- if .Values.defaultDeny.egress }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  labels:
+    {{- include "network-baseline.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.dns.namespace | quote }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.dns.podLabels | nindent 14 }}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+{{- end }}

@@ -1,0 +1,12 @@
+apiVersion: v2
+name: network-baseline
+description: Default-deny NetworkPolicy baseline for a namespace (ingress and egress), DNS egress, and explicit allow rules per workload pair.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+home: https://github.com/Platform-all-the-things/foundation-cluster
+sources:
+  - https://github.com/Platform-all-the-things/foundation-cluster
+annotations:
+  org.profile: foundation
+  org.owner: platform-foundation

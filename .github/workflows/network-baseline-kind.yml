@@ -1,0 +1,38 @@
+name: network-baseline-kind
+
+on:
+  pull_request:
+    paths:
+      - charts/network-baseline/**
+      - scripts/test-network-baseline-kind.sh
+      - .github/workflows/network-baseline-kind.yml
+  push:
+    branches: [main]
+    paths:
+      - charts/network-baseline/**
+      - scripts/test-network-baseline-kind.sh
+
+permissions:
+  contents: read
+
+jobs:
+  network-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: netpol
+      - name: Default deny, DNS, allow rule, negatives
+        run: scripts/test-network-baseline-kind.sh
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get pods,netpol -A -o wide || true
+          kubectl logs -n kube-system -l app=kindnet --tail=50 || true
