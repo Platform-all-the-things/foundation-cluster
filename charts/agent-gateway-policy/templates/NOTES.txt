@@ -1,0 +1,6 @@
+agent-gateway-policy deployed for release {{ .Release.Name }}.
+- Per-agent identity key: {{ .Values.policy.identityKey }}
+- Rate limit: {{ .Values.policy.rateLimit.requests }} req / {{ .Values.policy.rateLimit.unit }} (burst {{ .Values.policy.rateLimit.burst }})
+- Quota: {{ .Values.policy.quota.requests }} req / {{ .Values.policy.quota.unit }} (burst {{ .Values.policy.quota.burst }})
+- Circuit breaker: {{ .Values.policy.circuitBreaker.consecutiveFailures }} consecutive 5xx -> eject {{ .Values.policy.circuitBreaker.baseEjectionTime }}
+- Gateway API + AgentgatewayPolicy enabled: {{ .Values.gateway.enabled }}

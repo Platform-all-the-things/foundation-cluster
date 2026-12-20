@@ -1,0 +1,79 @@
+{{- include "agent-gateway-policy.validate" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "agent-gateway-policy.fullname" . }}
+  labels:
+    {{- include "agent-gateway-policy.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "agent-gateway-policy.envoySelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "agent-gateway-policy.labels" . | nindent 8 }}
+        {{- include "agent-gateway-policy.envoySelectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "agent-gateway-policy.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountToken | default false }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.envoySecurityContext.runAsUser }}
+        fsGroup: {{ .Values.envoySecurityContext.fsGroup }}
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.global.cloud.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.global.cloud.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: envoy-circuit-breaker
+          image: {{ include "agent-gateway-policy.envoyImage" . | quote }}
+          imagePullPolicy: IfNotPresent
+          args:
+            - envoy
+            - -c
+            - /etc/envoy/envoy.yaml
+            - --log-level
+            - warn
+          ports:
+            - name: http
+              containerPort: {{ .Values.envoyPort }}
+              protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.envoyResources | nindent 12 }}
+          readinessProbe:
+            httpGet:
+              path: /_envoy/healthz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /_envoy/healthz
+              port: http
+            periodSeconds: 15
+          volumeMounts:
+            - name: envoy-config
+              mountPath: /etc/envoy
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: envoy-config
+          configMap:
+            name: {{ include "agent-gateway-policy.fullname" . }}-envoy-config
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi

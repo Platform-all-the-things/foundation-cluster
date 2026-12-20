@@ -1,0 +1,8 @@
+global:
+  environment: staging
+replicaCount: 1
+policy:
+  rateLimit:
+    requests: 10
+  quota:
+    requests: 500

@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["global", "image", "envoyImage", "service", "resources", "envoyResources", "policy"],
+  "properties": {
+    "global": {
+      "type": "object",
+      "required": ["cloud", "environment", "org"],
+      "properties": {
+        "cloud": {
+          "type": "object",
+          "required": ["provider"],
+          "properties": {
+            "provider": { "type": "string", "enum": ["local", "gke", "aks", "eks"] },
+            "region": { "type": "string" }
+          }
+        },
+        "environment": { "type": "string", "enum": ["local", "staging", "production"] },
+        "org": {
+          "type": "object",
+          "required": ["profile", "owner", "repo"],
+          "properties": {
+            "profile": { "type": "string", "enum": ["release", "foundation", "tooling", "governance", "sandbox"] },
+            "owner": { "type": "string", "minLength": 1 },
+            "repo": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "replicaCount": { "type": "integer", "minimum": 1 },
+    "image": {
+      "type": "object",
+      "required": ["repository", "tag", "digest"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string", "not": { "const": "latest" } },
+        "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }
+      }
+    },
+    "envoyImage": {
+      "type": "object",
+      "required": ["repository", "tag", "digest"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string", "not": { "const": "latest" } },
+        "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }
+      }
+    },
+    "service": {
+      "type": "object",
+      "required": ["type", "port"],
+      "properties": {
+        "type": { "type": "string", "enum": ["ClusterIP"] },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "required": ["identityKey", "rateLimit", "quota", "circuitBreaker"],
+      "properties": {
+        "identityKey": { "type": "string", "minLength": 1 },
+        "rateLimit": {
+          "type": "object",
+          "required": ["requests", "unit"],
+          "properties": {
+            "requests": { "type": "integer", "minimum": 1 },
+            "burst": { "type": "integer", "minimum": 0 },
+            "unit": { "type": "string", "enum": ["Seconds", "Minutes", "Hours"] }
+          }
+        },
+        "quota": {
+          "type": "object",
+          "required": ["enabled", "unlimited", "requests", "unit"],
+          "properties": {
+            "enabled": { "type": "boolean", "const": true },
+            "unlimited": { "type": "boolean", "const": false },
+            "requests": { "type": "integer", "minimum": 1 },
+            "burst": { "type": "integer", "minimum": 0 },
+            "unit": { "type": "string", "enum": ["Seconds", "Minutes", "Hours"] }
+          }
+        },
+        "circuitBreaker": {
+          "type": "object",
+          "required": ["consecutiveFailures", "interval", "baseEjectionTime", "maxEjectionPercent", "requestTimeout"],
+          "properties": {
+            "consecutiveFailures": { "type": "integer", "minimum": 1 },
+            "interval": { "type": "string", "pattern": "^[0-9]+(ms|s|m)$" },
+            "baseEjectionTime": { "type": "string", "pattern": "^[0-9]+(s|m)$" },
+            "maxEjectionPercent": { "type": "integer", "minimum": 1, "maximum": 100 },
+            "requestTimeout": { "type": "string", "pattern": "^[0-9]+(ms|s|m)$" },
+            "maxConnections": { "type": "integer", "minimum": 1 },
+            "maxPendingRequests": { "type": "integer", "minimum": 1 },
+            "maxRequests": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "gateway": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "gatewayClassName": { "type": "string", "minLength": 1 },
+        "hostname": { "type": "string", "minLength": 1 },
+        "httpPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "routePath": { "type": "string", "pattern": "^/" }
+      }
+    }
+  }
+}

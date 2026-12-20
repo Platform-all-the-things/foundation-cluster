@@ -1,0 +1,8 @@
+global:
+  environment: production
+replicaCount: 2
+policy:
+  rateLimit:
+    requests: 20
+  quota:
+    requests: 1000

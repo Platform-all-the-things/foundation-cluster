@@ -1,0 +1,101 @@
+global:
+  cloud:
+    provider: ""
+    region: ""
+    nodeSelector: {}
+    tolerations: []
+  environment: ""
+  org:
+    profile: foundation
+    owner: ""
+    repo: foundation-cluster
+
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 1
+
+# Multi-arch (amd64 and arm64) Node 22 Alpine image, pinned by OCI index digest.
+image:
+  repository: docker.io/library/node
+  tag: "22-alpine"
+  digest: "sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400"
+
+# Multi-arch (amd64 and arm64) Envoy proxy image, pinned by OCI index digest.
+envoyImage:
+  repository: docker.io/envoyproxy/envoy
+  tag: "v1.33.0"
+  digest: "sha256:56da5afd7df364350ff92de4fb49a9b09957c17295f2899f0a31cd12c28770c2"
+
+containerPort: 8080
+envoyPort: 8080
+
+podSecurityContext:
+  runAsUser: 1000
+  fsGroup: 1000
+
+envoySecurityContext:
+  runAsUser: 101
+  fsGroup: 101
+
+serviceAccount:
+  create: true
+  name: ""
+  automountToken: false
+
+service:
+  type: ClusterIP
+  port: 80
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 32Mi
+  limits:
+    cpu: 100m
+    memory: 96Mi
+
+envoyResources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 250m
+    memory: 192Mi
+
+# Per-agent gateway policy: quota, rate limit, and circuit breaker.
+# Render guards refuse any policy without a bounded positive quota.
+policy:
+  # CEL expression selecting the per-agent bucket in AgentgatewayPolicy.
+  identityKey: "request.headers['x-agent-id']"
+  rateLimit:
+    requests: 3
+    burst: 0
+    unit: "Seconds"
+  quota:
+    enabled: true
+    unlimited: false
+    requests: 100
+    burst: 0
+    unit: "Hours"
+  circuitBreaker:
+    consecutiveFailures: 3
+    interval: "1s"
+    baseEjectionTime: "5s"
+    maxEjectionPercent: 100
+    requestTimeout: "5s"
+    maxConnections: 64
+    maxPendingRequests: 64
+    maxRequests: 64
+
+# Gateway API and agentgateway CRDs are enabled in clusters where those CRDs
+# and controllers are installed (such as the kind agent-gateway-policy CI workflow).
+gateway:
+  enabled: false
+  gatewayClassName: "agentgateway"
+  hostname: "agent-gateway.local.invalid"
+  httpPort: 8080
+  routePath: "/api/agent"
+  agentgatewayParameters:
+    enabled: true
+    serviceType: ClusterIP
