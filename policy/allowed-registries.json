@@ -1,0 +1,1 @@
+{"allowed_registries": ["docker.io", "ghcr.io", "cgr.dev", "cr.agentgateway.dev", "registry.k8s.io", "quay.io"]}

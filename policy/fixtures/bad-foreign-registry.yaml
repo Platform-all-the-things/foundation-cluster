@@ -1,0 +1,8 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: bad-registry}
+spec:
+  template:
+    spec:
+      containers:
+        - {name: c, image: "evil.example.com/app:1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000"}

@@ -58,6 +58,31 @@ jobs:
           ENVIRONMENT=staging scripts/agent-layer.sh verify
           ENVIRONMENT=local scripts/agent-layer.sh verify
 
+  image-policy:
+    # Rego (conftest): allowed image registries only, no :latest or untagged images, digest pins on our own charts.
+    # Negatives: foreign registry, :latest and tag-only fixtures must be refused.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - name: Install conftest (pinned, checksum verified)
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/conftest.tgz" https://github.com/open-policy-agent/conftest/releases/download/v0.62.0/conftest_0.62.0_Linux_x86_64.tar.gz
+          echo "284231908e4cf66d156e5577c3eee2f67d9f2edf2521fa2309e0df1969f871e5  $RUNNER_TEMP/conftest.tgz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/ct" && tar -xzf "$RUNNER_TEMP/conftest.tgz" -C "$RUNNER_TEMP/ct"
+      - name: Check rendered images against the policy
+        run: |
+          python3 -m pip install --user "pyyaml==6.0.3"
+          export CONFTEST="$RUNNER_TEMP/ct/conftest"
+          for env in local staging; do
+            ENVIRONMENT=$env scripts/agent-layer.sh render
+            scripts/policy-check.sh dist/agent-layer
+          done
+
   agent-layer-kind:
     # Real install of the agent layer (kagent 0.10.x, agentgateway, agentregistry, shared Postgres) on kind.
     runs-on: ubuntu-latest
