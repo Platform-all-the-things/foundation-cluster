@@ -15,7 +15,6 @@ spec:
     metadata:
       labels:
         {{- include "byok-kms.labels" . | nindent 8 }}
-        {{- include "byok-kms.selectorLabels" . | nindent 8 }}
     spec:
       serviceAccountName: {{ include "byok-kms.serviceAccountName" . }}
       automountServiceAccountToken: {{ .Values.serviceAccount.automountToken }}
