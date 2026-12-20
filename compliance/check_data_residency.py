@@ -24,7 +24,7 @@ COMPLIANCE_DIR = Path(__file__).resolve().parent
 DEFAULT_CATALOG_PATH = COMPLIANCE_DIR / "region-catalog.json"
 
 PROVIDERS = ("gke", "aks", "eks")
-ALLOWED_TOP_LEVEL_KEYS = {"version", "name", "residency", "availability", "keys", "exceptions"}
+ALLOWED_TOP_LEVEL_KEYS = {"version", "name", "residency", "availability", "keys", "retention", "exceptions"}
 REGION_CODE_RE = re.compile(r"^[a-z][a-z0-9-]{1,31}$")
 
 # Matches region-qualified cloud and invented endpoints such as:

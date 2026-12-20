@@ -19,7 +19,7 @@ from pathlib import Path
 
 import yaml
 
-ALLOWED_TOP_LEVEL_KEYS = {"version", "name", "residency", "availability", "keys", "exceptions"}
+ALLOWED_TOP_LEVEL_KEYS = {"version", "name", "residency", "availability", "keys", "retention", "exceptions"}
 ALLOWED_AVAILABILITY_KEYS = {"multi_zone_database", "rto_minutes", "rpo_minutes"}
 TARGET_TIERS = ("staging", "production")
 ALL_DRILL_TIERS = ("local", "staging", "production")
