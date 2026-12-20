@@ -1,0 +1,47 @@
+# Stub model, a ModelConfig that points at it, and the agent that uses it.
+apiVersion: v1
+kind: Service
+metadata: {name: stub-llm, namespace: tooling-agents}
+spec:
+  selector: {app: stub-llm}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: stub-llm, namespace: tooling-agents}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: stub-llm}}
+  template:
+    metadata: {labels: {app: stub-llm}}
+    spec:
+      containers:
+        - name: stub
+          image: node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+          command: ["node", "/app/stub-llm.mjs"]
+          readinessProbe: {httpGet: {path: /, port: 8080}, periodSeconds: 2}
+          volumeMounts: [{name: code, mountPath: /app}]
+      volumes: [{name: code, configMap: {name: stub-llm-code}}]
+---
+apiVersion: kagent.dev/v1alpha2
+kind: ModelConfig
+metadata: {name: stub-model, namespace: tooling-agents}
+spec:
+  provider: OpenAI
+  model: stub-model
+  apiKeySecret: kagent-openai
+  apiKeySecretKey: OPENAI_API_KEY
+  openAI:
+    baseUrl: http://stub-llm.tooling-agents.svc.cluster.local:8080/v1
+---
+apiVersion: kagent.dev/v1alpha2
+kind: Agent
+metadata: {name: hold-desk-credit, namespace: tooling-agents}
+spec:
+  type: Declarative
+  description: Credit-stage recommender used by the workflow test. Recommends only; it has no release tool.
+  declarative:
+    modelConfig: stub-model
+    systemMessage: |
+      You recommend what to do with a credit hold. Answer with JSON: recommendation (release, keep_hold or escalate) and rationale.
+      You never release a hold yourself.
