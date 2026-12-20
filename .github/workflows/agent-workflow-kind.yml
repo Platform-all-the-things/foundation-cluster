@@ -1,0 +1,43 @@
+name: agent-workflow-kind
+
+on:
+  pull_request:
+    paths:
+      - tests/agent-workflow/**
+      - scripts/test-agent-workflow-kind.sh
+      - .github/workflows/agent-workflow-kind.yml
+  push:
+    branches: [main]
+    paths:
+      - tests/agent-workflow/**
+      - scripts/test-agent-workflow-kind.sh
+
+permissions:
+  contents: read
+
+jobs:
+  agent-workflow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: agent-workflow
+      - name: Recommend workflow through kagent with a stub model
+        run: |
+          python3 -m pip install --user "pyyaml==6.0.3"
+          scripts/test-agent-workflow-kind.sh
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl -n tooling-agents get agent,modelconfig -o yaml | head -150 || true
+          kubectl -n tooling-agents logs deploy/hold-desk-credit --tail=80 || true
+          kubectl -n tooling-agents logs deploy/stub-llm --tail=40 || true
+          kubectl -n tooling-agents logs deploy/kagent-controller --tail=100 || true
