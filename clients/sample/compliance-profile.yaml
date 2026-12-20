@@ -1,0 +1,17 @@
+# Sample client policy: Southeast Asia residency, multi-zone database, customer-managed keys.
+version: 1
+name: acme-sea-regulated
+residency:
+  enforce: true
+  allowed_regions:
+    gke: [asia-southeast1, asia-southeast2]
+    aks: [southeastasia, malaysiawest]
+    eks: [ap-southeast-1, ap-southeast-5]
+availability:
+  multi_zone_database: true
+  rto_minutes: {staging: 240, production: 60}
+  rpo_minutes: {staging: 60, production: 5}
+keys:
+  customer_managed: required
+  max_rotation_days: 365
+exceptions: []
