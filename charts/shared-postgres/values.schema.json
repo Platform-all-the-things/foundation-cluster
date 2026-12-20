@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["global", "image", "databases", "resources"],
+  "properties": {
+    "mode": {"type": "string", "enum": ["", "in-cluster", "external"]},
+    "global": {
+      "type": "object",
+      "properties": {
+        "cloud": {
+          "type": "object",
+          "properties": {
+            "provider": {"type": "string", "enum": ["", "local", "gke", "aks", "eks"]},
+            "region": {"type": "string"}
+          }
+        },
+        "environment": {"type": "string", "enum": ["", "local", "staging", "production"]},
+        "org": {
+          "type": "object",
+          "required": ["profile", "owner", "repo"],
+          "properties": {
+            "profile": {"type": "string", "enum": ["release", "foundation", "tooling", "governance", "sandbox"]},
+            "owner": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+            "repo": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"}
+          }
+        }
+      }
+    },
+    "image": {
+      "type": "object",
+      "required": ["repository", "digest"],
+      "properties": {
+        "repository": {"type": "string", "minLength": 1},
+        "tag": {"type": "string", "not": {"const": "latest"}},
+        "digest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"}
+      }
+    },
+    "databases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "owner"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$"},
+          "owner": {"$ref": "#/definitions/login"},
+          "readWrite": {"$ref": "#/definitions/login"}
+        }
+      }
+    },
+    "persistence": {
+      "type": "object",
+      "properties": {
+        "size": {"type": "string", "pattern": "^[0-9]+(Gi|Mi)$"},
+        "storageClassName": {"type": "string"}
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "allowedNamespaces": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "resources": {"type": "object", "required": ["requests", "limits"]}
+  },
+  "definitions": {
+    "login": {
+      "type": "object",
+      "required": ["secretName", "key"],
+      "additionalProperties": false,
+      "properties": {
+        "secretName": {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"},
+        "key": {"type": "string", "pattern": "^[-._a-zA-Z0-9]+$"}
+      }
+    }
+  }
+}

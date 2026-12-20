@@ -9,4 +9,12 @@ global:
       provisioner: rancher.io/local-path
       parameters: {}
       allowVolumeExpansion: false
+    # No managed database locally: shared-postgres runs in the cluster (mode in-cluster).
+    database:
+      kind: in-cluster
+      # Placeholders so staging and production values still render on this adapter (the render matrix covers every combination).
+      host: managed-postgres.invalid
+      port: 5432
+      sslmode: require
+      adminUser: postgres
     installable: true

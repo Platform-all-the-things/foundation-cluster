@@ -1,0 +1,54 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "platform-service.fullname" . }}-test
+  labels:
+    {{- include "platform-service.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  {{- include "shared-postgres.podSpecCommon" . | nindent 2 }}
+  containers:
+    - name: psql
+      image: {{ include "platform-service.image" . | quote }}
+      command:
+        - sh
+        - -c
+        - |
+          set -eu
+          for entry in {{ range $db := .Values.databases }}{{ range $l := include "shared-postgres.logins" $db | fromJsonArray }}{{ $db.name }}:{{ $l.kind }} {{ end }}{{ end }}; do
+            db="${entry%%:*}"; kind="${entry##*:}"
+            url="$(printenv "URL_${db}_${kind}")"
+            got="$(psql "$url" -tAc 'select current_database()')"
+            [ "$got" = "$db" ] || { echo "FAIL $entry: connected to '$got'"; exit 1; }
+            echo "ok $entry"
+          done
+      env:
+        - name: HOME
+          value: /tmp
+        {{- range $db := .Values.databases }}
+        {{- range $l := include "shared-postgres.logins" $db | fromJsonArray }}
+        - name: URL_{{ $db.name }}_{{ $l.kind }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ $l.login.secretName }}
+              key: {{ $l.login.key }}
+        {{- end }}
+        {{- end }}
+      {{- include "shared-postgres.containerSecurity" . | nindent 6 }}
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+  volumes:
+    - name: tmp
+      emptyDir:
+        sizeLimit: 16Mi

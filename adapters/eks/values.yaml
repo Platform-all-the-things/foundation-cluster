@@ -13,4 +13,11 @@ global:
       parameters:
         type: gp3
       allowVolumeExpansion: true
+    # Managed database (staging and production). Amazon RDS for PostgreSQL. Render only: EKS is never installed.
+    database:
+      kind: rds
+      host: rds-endpoint.invalid
+      port: 5432
+      sslmode: require
+      adminUser: postgres
     installable: false

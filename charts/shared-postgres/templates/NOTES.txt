@@ -1,0 +1,8 @@
+Shared PostgreSQL {{ include "platform-service.fullname" . }} in {{ .Release.Namespace }}.
+Databases: {{ range .Values.databases }}{{ .name }} {{ end }}
+Connection-string Secrets are written to this namespace:
+{{- range .Values.databases }}
+  {{ .name }}: {{ .owner.secretName }}{{ if .readWrite }}, {{ .readWrite.secretName }}{{ end }}
+{{- end }}
+Single instance, no backups. After uninstall the data volume and the credentials Secret are kept so a reinstall
+still matches; delete both to start clean.

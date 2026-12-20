@@ -1,0 +1,41 @@
+{{- include "shared-postgres.validate" . -}}
+{{- if eq (include "shared-postgres.bootstrapEnabled" .) "true" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "platform-service.fullname" . }}-bootstrap
+  labels:
+    {{- include "platform-service.labels" . | nindent 4 }}
+data:
+  bootstrap.sql: |
+    -- Idempotent: creates what is missing, always resets passwords to the generated ones.
+    SELECT format('CREATE ROLE %I LOGIN', :'owner')
+      WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'owner') \gexec
+    SELECT format('ALTER ROLE %I PASSWORD %L', :'owner', :'owner_pw') \gexec
+    SELECT format('CREATE ROLE %I LOGIN', :'rw')
+      WHERE :'rw_pw' <> '' AND NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'rw') \gexec
+    SELECT format('ALTER ROLE %I PASSWORD %L', :'rw', :'rw_pw') WHERE :'rw_pw' <> '' \gexec
+    -- Managed services do not give the admin login superuser: it must be a member of the owner role to create its database.
+    SELECT format('GRANT %I TO %I', :'owner', current_user) WHERE current_user <> :'owner' \gexec
+    SELECT format('CREATE DATABASE %I OWNER %I', :'db', :'owner')
+      WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'db') \gexec
+    SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', :'db') \gexec
+    SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'db', :'rw') WHERE :'rw_pw' <> '' \gexec
+  bootstrap.sh: |
+    #!/bin/sh
+    set -eu
+    export PGHOST={{ include "shared-postgres.host" . }} PGPORT={{ include "shared-postgres.port" . }} PGUSER={{ include "shared-postgres.adminUser" . }} PGDATABASE=postgres PGSSLMODE={{ ternary (include "shared-postgres.sslmode" .) "prefer" (eq (include "shared-postgres.external" .) "true") }}
+    n=0
+    until pg_isready -q; do
+      n=$((n + 1)); [ "$n" -lt 60 ] || { echo "postgres not ready"; exit 1; }
+      sleep 2
+    done
+    bootstrap() { # database owner-password readwrite-password-or-empty
+      psql -v ON_ERROR_STOP=1 -v db="$1" -v owner="${1}_owner" -v rw="${1}_readwrite" \
+        -v owner_pw="$2" -v rw_pw="$3" -f /bootstrap/bootstrap.sql >/dev/null
+      echo "database $1 ready"
+    }
+    {{- range $i, $db := .Values.databases }}
+    bootstrap {{ $db.name }} "${PW_{{ $i }}_OWNER}" "{{ if $db.readWrite }}${PW_{{ $i }}_RW}{{ end }}"
+    {{- end }}
+{{- end }}

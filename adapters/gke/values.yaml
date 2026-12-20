@@ -13,4 +13,12 @@ global:
       parameters:
         type: pd-balanced
       allowVolumeExpansion: true
+    # Managed database (staging and production). Cloud SQL for PostgreSQL over private IP.
+    # The host is a placeholder: set it at install time from the IaC output. Nothing is provisioned here.
+    database:
+      kind: cloudsql
+      host: cloudsql-private-ip.invalid
+      port: 5432
+      sslmode: require
+      adminUser: postgres
     installable: true

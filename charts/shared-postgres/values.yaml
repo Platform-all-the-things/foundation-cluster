@@ -1,0 +1,100 @@
+# Defaults. Cloud facts come from adapters/<provider>/values.yaml; environment
+# differences from values-<environment>.yaml.
+global:
+  cloud:
+    provider: ""          # set by the adapter file
+    region: ""
+    nodeSelector: {}
+    tolerations: []
+  environment: ""         # local | staging | production
+  org:
+    profile: foundation
+    owner: platform-foundation
+    repo: foundation-cluster
+
+# Where the database lives.
+#   in-cluster  a single StatefulSet in this namespace (local and test tiers only).
+#   external    a managed database (Cloud SQL, Azure Database for PostgreSQL, RDS). No StatefulSet is
+#               rendered; the same connection-string Secrets point at the managed endpoint.
+# Empty means in-cluster. A production render refuses in-cluster. Nothing is provisioned in the cloud here.
+mode: ""
+external:
+  host: ""                     # default: global.cloud.database.host (set by the adapter or at install time)
+  port: 0                      # default: global.cloud.database.port
+  sslmode: ""                  # default: global.cloud.database.sslmode (require, verify-ca or verify-full)
+  adminUser: ""                # default: global.cloud.database.adminUser
+  adminSecret: {name: "", key: password}   # existing Secret with the admin password, used only by the bootstrap Job
+  bootstrap: true              # create each service's database and logins with the admin login
+  credentialsSecret: ""        # alternative: databases and logins already exist (IaC); an existing Secret holds each login's password under <db>_owner / <db>_readwrite
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Official PostgreSQL 18 image, multi-arch (amd64 and arm64), pinned by index digest.
+image:
+  repository: docker.io/library/postgres
+  tag: "18"
+  digest: "sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579"
+
+# One database per service. Each gets an owner login (<name>_owner) and, if `readWrite` is set,
+# a runtime login (<name>_readwrite). Passwords are generated on first install and kept on
+# upgrade (looked up from the credentials Secret); none is ever in git.
+# `owner.secretName` / `readWrite.secretName` name the Secret this chart writes in its own
+# namespace, holding the connection string under `key`. The consuming service must run in
+# the same namespace (Secrets do not cross namespaces; use an external secret store for that).
+databases:
+  - name: kagent                      # kagent 1.1.0 expects these Secret names and keys
+    owner:
+      secretName: kagent-postgres-owner
+      key: ownerConnectionString
+    readWrite:
+      secretName: kagent-postgres-readwrite
+      key: readWriteConnectionString
+  - name: agentregistry               # agentregistry 0.5.0: database.postgres.external.secretRef
+    owner:
+      secretName: agentregistry-postgres
+      key: AGENT_REGISTRY_DATABASE_URL
+
+persistence:
+  size: 2Gi
+  storageClassName: ""                # empty means the cluster default class
+
+service:
+  port: 5432
+
+# Ingress to the database is limited to pods in this release's namespace plus the namespaces
+# listed here (by kubernetes.io/metadata.name). Needs a CNI that enforces NetworkPolicy.
+networkPolicy:
+  enabled: true
+  allowedNamespaces: []
+
+serviceAccount:
+  create: true
+  name: ""
+  automountToken: false
+  cloudIdentity: ""
+
+podSecurityContext:
+  runAsUser: 999
+  runAsGroup: 999
+  fsGroup: 999
+
+podAnnotations: {}
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+# Short-lived Job that creates roles and databases (idempotent; also resets passwords).
+bootstrap:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
