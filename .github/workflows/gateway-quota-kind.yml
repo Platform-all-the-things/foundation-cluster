@@ -37,5 +37,5 @@ jobs:
         if: failure()
         run: |
           kubectl get pods -A -o wide || true
-          kubectl -n tooling-agents get gateway,httproute,agentgatewaypolicy -o yaml | head -200 || true
-          kubectl -n tooling-agents logs deploy/agents-gw --tail=80 || true
+          kubectl -n gateway get gateway,httproute,agentgatewaypolicy -o yaml | head -200 || true
+          kubectl -n gateway logs deploy/agents-gw --tail=80 || true

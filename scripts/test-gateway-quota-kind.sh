@@ -3,7 +3,7 @@
 # Agent "alpha" gets 5 requests per minute; the sixth is refused with 429 while agent "beta" is still served.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-NS=tooling-agents
+NS=gateway
 PF=""; trap '[ -n "$PF" ] && kill "$PF" 2>/dev/null || true' EXIT
 ok()  { echo "ok   $1"; }
 die() { echo "FAIL $1"; exit 1; }
