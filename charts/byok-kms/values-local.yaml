@@ -1,0 +1,8 @@
+global:
+  environment: local
+replicaCount: 1
+byok:
+  enabled: false
+  provider: local
+localKms:
+  enabled: true

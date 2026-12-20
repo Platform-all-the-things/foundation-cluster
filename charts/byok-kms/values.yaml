@@ -1,0 +1,64 @@
+global:
+  cloud:
+    provider: ""
+    region: ""
+    nodeSelector: {}
+    tolerations: []
+  environment: ""
+  org:
+    profile: foundation
+    owner: platform-foundation
+    repo: foundation-cluster
+
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 1
+
+# Multi-arch (amd64 and arm64) Node 22 Alpine image, pinned by OCI index digest.
+image:
+  repository: docker.io/library/node
+  tag: "22-alpine"
+  digest: "sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400"
+
+podSecurityContext:
+  runAsUser: 1000
+  fsGroup: 1000
+
+serviceAccount:
+  create: true
+  name: ""
+  automountToken: false
+
+service:
+  type: ClusterIP
+  port: 8200
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 32Mi
+  limits:
+    cpu: 100m
+    memory: 96Mi
+
+# Customer-managed keys (BYOK) values-level interface.
+# Real cloud KMS wiring in IaC modules is out of scope for this chart; this chart
+# validates per-client key references and provides a local transit KMS stand-in for kind.
+byok:
+  enabled: false
+  provider: local
+  keys:
+    postgresStorage:
+      keyRef: ""
+      rotationPeriod: "90d"
+    objectStorage:
+      keyRef: ""
+      rotationPeriod: "90d"
+    secrets:
+      keyRef: ""
+      rotationPeriod: "90d"
+
+localKms:
+  enabled: false
+  port: 8200

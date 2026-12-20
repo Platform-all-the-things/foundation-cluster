@@ -1,0 +1,18 @@
+global:
+  environment: production
+replicaCount: 2
+byok:
+  enabled: true
+  provider: local
+  keys:
+    postgresStorage:
+      keyRef: "kms://client-northwind/postgres-storage"
+      rotationPeriod: "90d"
+    objectStorage:
+      keyRef: "kms://client-northwind/object-storage"
+      rotationPeriod: "90d"
+    secrets:
+      keyRef: "kms://client-northwind/secrets"
+      rotationPeriod: "90d"
+localKms:
+  enabled: false

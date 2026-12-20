@@ -33,6 +33,13 @@ charts:
       repository: ghcr.io/backstage/backstage
       tag: "1.55.2"
       digest: sha256:68f2025a3f2774e04d58a65a948ccd04a93ddab7b7977be850e9df6d3beae6e3
+  byok-kms:
+    version: "0.1.0"
+    appVersion: "22-alpine"
+    image:
+      repository: docker.io/library/node
+      tag: "22-alpine"
+      digest: sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
   cloud-adapter:
     version: "0.1.0"
     appVersion: "0.1.0"

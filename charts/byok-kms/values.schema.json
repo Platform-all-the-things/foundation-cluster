@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["global", "image", "byok"],
+  "properties": {
+    "global": {
+      "type": "object",
+      "required": ["cloud", "environment", "org"],
+      "properties": {
+        "cloud": {
+          "type": "object",
+          "required": ["provider"],
+          "properties": {
+            "provider": { "type": "string", "minLength": 1 },
+            "region": { "type": "string" },
+            "nodeSelector": { "type": "object" },
+            "tolerations": { "type": "array" }
+          }
+        },
+        "environment": { "type": "string", "enum": ["local", "staging", "production"] },
+        "org": {
+          "type": "object",
+          "required": ["profile", "owner", "repo"],
+          "properties": {
+            "profile": { "type": "string", "enum": ["release", "foundation", "tooling", "governance", "sandbox"] },
+            "owner": { "type": "string", "minLength": 1 },
+            "repo": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "nameOverride": { "type": "string" },
+    "fullnameOverride": { "type": "string" },
+    "replicaCount": { "type": "integer", "minimum": 1 },
+    "image": {
+      "type": "object",
+      "required": ["repository", "tag", "digest"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string", "minLength": 1, "not": { "const": "latest" } },
+        "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }
+      }
+    },
+    "podSecurityContext": {
+      "type": "object",
+      "properties": {
+        "runAsUser": { "type": "integer", "minimum": 1 },
+        "fsGroup": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "properties": {
+        "create": { "type": "boolean" },
+        "name": { "type": "string" },
+        "automountToken": { "type": "boolean" }
+      }
+    },
+    "service": {
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["ClusterIP"] },
+        "port": { "type": "integer", "minimum": 1024, "maximum": 65535 }
+      }
+    },
+    "resources": { "type": "object" },
+    "byok": {
+      "type": "object",
+      "required": ["enabled", "provider", "keys"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "provider": { "type": "string", "enum": ["local", "gcp", "azure", "aws"] },
+        "keys": {
+          "type": "object",
+          "required": ["postgresStorage", "objectStorage", "secrets"],
+          "properties": {
+            "postgresStorage": { "$ref": "#/$defs/keySpec" },
+            "objectStorage": { "$ref": "#/$defs/keySpec" },
+            "secrets": { "$ref": "#/$defs/keySpec" }
+          }
+        }
+      }
+    },
+    "localKms": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "port": { "type": "integer", "minimum": 1024, "maximum": 65535 }
+      }
+    }
+  },
+  "$defs": {
+    "keySpec": {
+      "type": "object",
+      "required": ["keyRef"],
+      "properties": {
+        "keyRef": { "type": "string" },
+        "rotationPeriod": { "type": "string", "pattern": "^[0-9]+[dhm]$" }
+      }
+    }
+  }
+}

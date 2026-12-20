@@ -1,0 +1,207 @@
+{{- include "byok-kms.validate" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "byok-kms.fullname" . }}-config
+  labels:
+    {{- include "byok-kms.labels" . | nindent 4 }}
+data:
+  BYOK_ENABLED: {{ ternary "true" "false" .Values.byok.enabled | quote }}
+  BYOK_PROVIDER: {{ .Values.byok.provider | quote }}
+  POSTGRES_KMS_KEY_REF: {{ .Values.byok.keys.postgresStorage.keyRef | quote }}
+  POSTGRES_KMS_ROTATION: {{ .Values.byok.keys.postgresStorage.rotationPeriod | quote }}
+  OBJECT_STORAGE_KMS_KEY_REF: {{ .Values.byok.keys.objectStorage.keyRef | quote }}
+  OBJECT_STORAGE_KMS_ROTATION: {{ .Values.byok.keys.objectStorage.rotationPeriod | quote }}
+  SECRETS_KMS_KEY_REF: {{ .Values.byok.keys.secrets.keyRef | quote }}
+  SECRETS_KMS_ROTATION: {{ .Values.byok.keys.secrets.rotationPeriod | quote }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "byok-kms.fullname" . }}-app
+  labels:
+    {{- include "byok-kms.labels" . | nindent 4 }}
+data:
+  kms-server.mjs: |
+    import crypto from "node:crypto";
+    import http from "node:http";
+
+    const port = Number(process.env.PORT || "8200");
+    const keys = new Map();
+
+    function registerKey(keyRef) {
+      if (!keyRef || keys.has(keyRef)) return;
+      const versions = new Map();
+      versions.set(1, crypto.randomBytes(32));
+      keys.set(keyRef, {
+        keyRef,
+        state: "enabled",
+        currentVersion: 1,
+        versions
+      });
+    }
+
+    const configured = [
+      process.env.POSTGRES_KMS_KEY_REF || "kms://local-dev/postgres-storage",
+      process.env.OBJECT_STORAGE_KMS_KEY_REF || "kms://local-dev/object-storage",
+      process.env.SECRETS_KMS_KEY_REF || "kms://local-dev/secrets"
+    ];
+    for (const ref of configured) {
+      registerKey(ref);
+    }
+
+    function sendJson(res, status, payload) {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(payload));
+    }
+
+    function readBody(req) {
+      return new Promise((resolve, reject) => {
+        let data = "";
+        req.on("data", (c) => { data += c; });
+        req.on("end", () => {
+          try {
+            resolve(data ? JSON.parse(data) : {});
+          } catch (err) {
+            reject(err);
+          }
+        });
+        req.on("error", reject);
+      });
+    }
+
+    function checkKeyUsable(entry, res) {
+      if (!entry) {
+        sendJson(res, 404, { ok: false, error: "key_not_found" });
+        return false;
+      }
+      if (entry.state === "disabled") {
+        sendJson(res, 403, { ok: false, error: "key_disabled" });
+        return false;
+      }
+      if (entry.state === "revoked") {
+        sendJson(res, 410, { ok: false, error: "key_revoked" });
+        return false;
+      }
+      return true;
+    }
+
+    const server = http.createServer(async (req, res) => {
+      try {
+        if (req.method === "GET" && req.url === "/healthz") {
+          const summary = [...keys.values()].map((k) => ({
+            keyRef: k.keyRef,
+            state: k.state,
+            currentVersion: k.currentVersion
+          }));
+          return sendJson(res, 200, { ok: true, keys: summary });
+        }
+
+        if (req.method !== "POST") {
+          return sendJson(res, 405, { ok: false, error: "method_not_allowed" });
+        }
+
+        const body = await readBody(req);
+        const entry = keys.get(body.keyRef);
+
+        if (req.url === "/v1/encrypt") {
+          if (!checkKeyUsable(entry, res)) return;
+          if (typeof body.plaintext !== "string") {
+            return sendJson(res, 400, { ok: false, error: "plaintext_required" });
+          }
+          const ver = entry.currentVersion;
+          const keyMat = entry.versions.get(ver);
+          const iv = crypto.randomBytes(12);
+          const cipher = crypto.createCipheriv("aes-256-gcm", keyMat, iv);
+          const ct = Buffer.concat([cipher.update(body.plaintext, "utf8"), cipher.final()]);
+          const tag = cipher.getAuthTag();
+          const ciphertext = `kms:v${ver}:${iv.toString("base64")}:${tag.toString("base64")}:${ct.toString("base64")}`;
+          return sendJson(res, 200, { ok: true, keyRef: entry.keyRef, version: ver, ciphertext });
+        }
+
+        if (req.url === "/v1/decrypt") {
+          if (!checkKeyUsable(entry, res)) return;
+          if (typeof body.ciphertext !== "string") {
+            return sendJson(res, 400, { ok: false, error: "ciphertext_required" });
+          }
+          const parts = body.ciphertext.split(":");
+          if (parts.length !== 5 || parts[0] !== "kms" || !parts[1].startsWith("v")) {
+            return sendJson(res, 400, { ok: false, error: "invalid_ciphertext_format" });
+          }
+          const ver = Number(parts[1].slice(1));
+          const keyMat = entry.versions.get(ver);
+          if (!keyMat) {
+            return sendJson(res, 410, { ok: false, error: "key_version_unavailable" });
+          }
+          const iv = Buffer.from(parts[2], "base64");
+          const tag = Buffer.from(parts[3], "base64");
+          const ct = Buffer.from(parts[4], "base64");
+          const decipher = crypto.createDecipheriv("aes-256-gcm", keyMat, iv);
+          decipher.setAuthTag(tag);
+          const pt = Buffer.concat([decipher.update(ct), decipher.final()]).toString("utf8");
+          return sendJson(res, 200, { ok: true, keyRef: entry.keyRef, version: ver, plaintext: pt });
+        }
+
+        if (req.url === "/v1/rotate") {
+          if (!checkKeyUsable(entry, res)) return;
+          entry.currentVersion += 1;
+          entry.versions.set(entry.currentVersion, crypto.randomBytes(32));
+          return sendJson(res, 200, { ok: true, keyRef: entry.keyRef, version: entry.currentVersion, state: entry.state });
+        }
+
+        if (req.url === "/v1/disable") {
+          if (!entry) return sendJson(res, 404, { ok: false, error: "key_not_found" });
+          if (entry.state === "revoked") return sendJson(res, 410, { ok: false, error: "key_revoked" });
+          entry.state = "disabled";
+          return sendJson(res, 200, { ok: true, keyRef: entry.keyRef, state: entry.state });
+        }
+
+        if (req.url === "/v1/revoke") {
+          if (!entry) return sendJson(res, 404, { ok: false, error: "key_not_found" });
+          for (const buf of entry.versions.values()) {
+            buf.fill(0);
+          }
+          entry.versions.clear();
+          entry.state = "revoked";
+          return sendJson(res, 200, { ok: true, keyRef: entry.keyRef, state: entry.state });
+        }
+
+        return sendJson(res, 404, { ok: false, error: "not_found" });
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, error: err.message || "internal_error" });
+      }
+    });
+
+    server.listen(port, "0.0.0.0", () => {
+      console.log(`local-kms transit stand-in listening on :${port} with ${keys.size} keys`);
+    });
+  kms-smoke.mjs: |
+    const baseUrl = process.env.KMS_URL;
+    const keyRef = process.env.TEST_KEY_REF || "kms://local-dev/postgres-storage";
+
+    async function call(path, body) {
+      const res = await fetch(`${baseUrl}${path}`, {
+        method: body ? "POST" : "GET",
+        headers: body ? { "content-type": "application/json" } : {},
+        body: body ? JSON.stringify(body) : undefined
+      });
+      return { status: res.status, json: await res.json() };
+    }
+
+    const health = await call("/healthz");
+    if (health.status !== 200 || !health.json.ok) {
+      console.error("FAIL: /healthz", health);
+      process.exit(1);
+    }
+
+    const enc = await call("/v1/encrypt", { keyRef, plaintext: "byok-smoke-payload" });
+    if (enc.status !== 200 || !enc.json.ciphertext?.startsWith("kms:v")) {
+      console.error("FAIL: encrypt", enc);
+      process.exit(1);
+    }
+    const dec = await call("/v1/decrypt", { keyRef, ciphertext: enc.json.ciphertext });
+    if (dec.status !== 200 || dec.json.plaintext !== "byok-smoke-payload") {
+      console.error("FAIL: decrypt", dec);
+      process.exit(1);
+    }
+    console.log(`ok   local-kms smoke encrypt/decrypt passed for ${keyRef} (v${enc.json.version})`);

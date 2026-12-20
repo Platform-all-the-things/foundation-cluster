@@ -1,0 +1,12 @@
+apiVersion: v2
+name: byok-kms
+description: Customer-managed keys (BYOK) values interface for Postgres storage, object storage, and secrets with a local transit-style KMS stand-in for kind testing.
+type: application
+version: 0.1.0
+appVersion: "22-alpine"
+home: https://github.com/Platform-all-the-things/foundation-cluster
+sources:
+  - https://github.com/Platform-all-the-things/foundation-cluster
+annotations:
+  org.profile: foundation
+  org.owner: platform-foundation
