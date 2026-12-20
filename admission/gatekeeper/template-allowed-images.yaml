@@ -1,0 +1,89 @@
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: k8sallowedimages
+  annotations:
+    description: >-
+      Only images from allowed registries, never :latest or untagged, and (when requireDigest is set)
+      always pinned by digest. Same rules as policy/rego/images.rego, enforced at admission.
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sAllowedImages
+      validation:
+        openAPIV3Schema:
+          type: object
+          properties:
+            registries:
+              type: array
+              items: {type: string}
+            requireDigest:
+              type: boolean
+  targets:
+    - target: admission.k8s.gatekeeper.sh
+      code:
+        - engine: Rego
+          source:
+            rego: |
+              package k8sallowedimages
+
+              import rego.v1
+
+              containers contains c if some c in input.review.object.spec.containers
+              containers contains c if some c in object.get(input.review.object.spec, "initContainers", [])
+              containers contains c if some c in object.get(input.review.object.spec, "ephemeralContainers", [])
+
+              registry(image) := host if {
+                parts := split(image, "/")
+                count(parts) > 1
+                regex.match(`[.:]|^localhost$`, parts[0])
+                host := parts[0]
+              }
+
+              registry(image) := "docker.io" if {
+                parts := split(image, "/")
+                not has_host(parts)
+              }
+
+              has_host(parts) if {
+                count(parts) > 1
+                regex.match(`[.:]|^localhost$`, parts[0])
+              }
+
+              has_digest(image) if regex.match(`@sha256:[0-9a-f]{64}$`, image)
+
+              tag(image) := t if {
+                ref := split(image, "@")[0]
+                segs := split(ref, "/")
+                last := segs[count(segs) - 1]
+                contains(last, ":")
+                t := split(last, ":")[1]
+              }
+
+              violation contains {"msg": msg} if {
+                some c in containers
+                not registry(c.image) in input.parameters.registries
+                msg := sprintf("container %q: image %q comes from registry %q, which is not allowed", [c.name, c.image, registry(c.image)])
+              }
+
+              violation contains {"msg": msg} if {
+                some c in containers
+                not has_digest(c.image)
+                not tag(c.image)
+                msg := sprintf("container %q: image %q has neither a tag nor a digest", [c.name, c.image])
+              }
+
+              violation contains {"msg": msg} if {
+                some c in containers
+                not has_digest(c.image)
+                tag(c.image) == "latest"
+                msg := sprintf("container %q: image %q uses :latest", [c.name, c.image])
+              }
+
+              violation contains {"msg": msg} if {
+                input.parameters.requireDigest
+                some c in containers
+                not has_digest(c.image)
+                msg := sprintf("container %q: image %q is not pinned by digest", [c.name, c.image])
+              }
