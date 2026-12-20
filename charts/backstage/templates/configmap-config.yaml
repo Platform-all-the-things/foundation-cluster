@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "platform-service.fullname" . }}-config
+  labels:
+    {{- include "platform-service.labels" . | nindent 4 }}
+data:
+  app-config.yaml: |
+    app:
+      title: {{ .Values.backstage.title | quote }}
+      baseUrl: {{ .Values.backstage.baseUrl | quote }}
+    organization:
+      name: {{ .Values.backstage.organizationName | quote }}
+    backend:
+      baseUrl: {{ .Values.backstage.baseUrl | quote }}
+      listen:
+        port: {{ .Values.containerPort }}
+      {{- if .Values.backstage.disableDefaultAuthPolicy }}
+      auth:
+        dangerouslyDisableDefaultAuthPolicy: true
+      {{- end }}
+      database:
+        client: better-sqlite3
+        connection: ':memory:'
+      reading:
+        allow: []
+    auth:
+      providers:
+        guest:
+          dangerouslyAllowOutsideDevelopment: true
+    permission:
+      enabled: false
+    catalog:
+      rules:
+        - allow: [Component, System, API, Resource, Location, Domain, Group, User, Template]
+      locations:
+        - type: file
+          target: /etc/backstage/catalog/catalog-info.yaml
+        - type: file
+          target: /etc/backstage/catalog/template-golden-path.yaml
+          rules:
+            - allow: [Template]

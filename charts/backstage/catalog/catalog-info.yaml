@@ -158,6 +158,18 @@ spec:
   lifecycle: production
   owner: group:default/platform-foundation
   system: system:default/hold-desk
+  definition: |
+    openapi: "3.0.3"
+    info:
+      title: Hold Desk Backend API
+      version: "1.0.0"
+    paths:
+      /api/holds:
+        get:
+          summary: List open holds
+          responses:
+            "200":
+              description: OK
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -169,3 +181,15 @@ spec:
   lifecycle: production
   owner: group:default/platform-foundation
   system: system:default/hold-desk
+  definition: |
+    openapi: "3.0.3"
+    info:
+      title: ERP Mock API
+      version: "1.0.0"
+    paths:
+      /v1/holds:
+        get:
+          summary: List holds
+          responses:
+            "200":
+              description: OK
