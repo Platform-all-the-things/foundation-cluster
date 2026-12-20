@@ -1,0 +1,93 @@
+# Agent layer release set (phase 4). Every upstream piece pinned by version and chart digest;
+# the pins come from spikes/d15-agent-suite/versions.yaml (checked 2026-12-20). All images are
+# multi-arch (amd64 and arm64, spike results/arch-results.tsv), so the set runs on Apple silicon kind.
+# Install order is the order of this list. `scripts/agent-layer.sh verify` re-checks the pins.
+namespaces:
+  postgres: tooling-agents          # shared-postgres, kagent and agentregistry share one namespace:
+  kagent: tooling-agents            # their connection-string Secrets are written by shared-postgres
+  agentregistry: tooling-agents     # in its own namespace
+  agentgateway: foundation-agentgateway
+  gateway: tooling-agents           # Gateway, routes and tool-grant policies live with the agents
+  spire: foundation-spire
+steps:
+  - name: gateway-api-crds
+    kind: manifest
+    url: https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.1/standard-install.yaml
+    sha256: cf9ea2a1d53aec68bacc6cc47985cdd8143b6fb217ef6e6944693555acb67f54
+  - name: shared-postgres
+    kind: local-chart
+    chart: charts/shared-postgres
+    namespace: postgres
+    values: []                      # adapter and environment files are added by the script
+  - name: agentgateway-crds
+    kind: oci-chart
+    chart: oci://cr.agentgateway.dev/charts/agentgateway-crds
+    version: v1.8.1
+    digest: sha256:52711651d4afe72d690bc2c500094054a0a63f665ccc85b50b76062487d4d408
+    namespace: agentgateway
+  - name: agentgateway
+    kind: oci-chart
+    chart: oci://cr.agentgateway.dev/charts/agentgateway
+    version: v1.8.1
+    digest: sha256:cd6f775d60e421c877823c51b4b07bfedefae35d5c62eee0a40431794ba4f03a
+    namespace: agentgateway
+    values: [values/agentgateway.yaml]
+  - name: kagent-crds
+    kind: oci-chart
+    chart: oci://ghcr.io/kagent-dev/kagent/helm/kagent-crds
+    version: 1.1.0
+    digest: sha256:d181713f787ef50a0f76a6edcb0f205c3c6ea50ee7e1ae6162f74bb572f0547a
+    namespace: kagent
+    # Local and test tiers run kagent 0.10.7: 1.0 and later need Agent Substrate (Kubernetes 1.36+,
+    # kernel 6.7+), which kind on GitHub runners and laptops cannot give. 1.1.0 stays the production target.
+    overrides:
+      local:
+        version: 0.10.7
+        digest: sha256:c680b3998422986d04a222d25993251e26ba05b8f69a02a8e08783ab465dc0b3
+  - name: kagent
+    kind: oci-chart
+    chart: oci://ghcr.io/kagent-dev/kagent/helm/kagent
+    version: 1.1.0
+    digest: sha256:5fb0e75ce673aaf8d03cbe5b2b38e8c3ba13004fd7f9f07e820c649c57faca2e
+    namespace: kagent
+    values: [values/kagent.yaml]
+    overrides:
+      local:
+        version: 0.10.7
+        digest: sha256:b3c52625e511823cf474cfdc15757eb75286a2db0d09beb36a980acad40e4950
+        values: [values/kagent-0.10.yaml]
+        # Render-only placeholder so verify can template the chart; install replaces it with the real URL.
+        render_set: ["database.postgres.url=postgres://render-only@placeholder.invalid:5432/kagent?sslmode=disable"]
+        # 0.10.x takes the database URL as a value, not a Secret reference: read it from the Secret
+        # shared-postgres wrote, at install time, so no password is ever in git.
+        set_from_secret:
+          - {path: database.postgres.url, secret: kagent-postgres-owner, key: ownerConnectionString, namespace: postgres}
+  - name: agentregistry
+    kind: oci-chart
+    chart: oci://ghcr.io/agentregistry-dev/agentregistry/charts/agentregistry
+    version: 0.5.0
+    digest: sha256:9cba246d85b666fc597d2e4a03785fb68b0b06077ff9371f27575d84208abd5c
+    namespace: agentregistry
+    values: [values/agentregistry.yaml]
+  - name: gateway
+    kind: manifest-file
+    file: manifests/gateway.yaml
+    namespace: gateway
+  # SPIFFE identity for the tool-grant test (SPIFFE=1 for install; verify always checks the pins).
+  - name: spire-crds
+    kind: repo-chart
+    group: spiffe
+    repo: https://spiffe.github.io/helm-charts-hardened/
+    chart: spire-crds
+    version: 0.6.1
+    sha256: ce982e63fc375e392b014fc99e621a55442ab886052413e9bb052f72d66580a8
+    namespace: spire
+  - name: spire
+    kind: repo-chart
+    group: spiffe
+    repo: https://spiffe.github.io/helm-charts-hardened/
+    chart: spire
+    version: 0.31.1
+    sha256: fadcfc86674c88d83fd3a7a0d6379933fd1f6b0e5cd31b292e6e9571917ef6af
+    namespace: spire
+    values: [values/spire.yaml]

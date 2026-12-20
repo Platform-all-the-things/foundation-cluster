@@ -42,6 +42,22 @@ jobs:
           kubectl get pods -A -o wide || true
           kubectl describe pods -n foundation-smoke || true
 
+  agent-layer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - name: Verify the agent layer pins, lint, render and arm64 coverage
+        run: |
+          python3 -m pip install --user "pyyaml==6.0.3"
+          # Production target (kagent 1.1.0) and the local and test tier (kagent 0.10.7, no Agent Substrate).
+          ENVIRONMENT=staging scripts/agent-layer.sh verify
+          ENVIRONMENT=local scripts/agent-layer.sh verify
+
   forbidden-terms:
     runs-on: ubuntu-latest
     steps:
