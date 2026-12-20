@@ -72,12 +72,15 @@ case "$MODE" in
 
     TMP_DIR="$(mktemp -d)"
     trap 'rm -rf "$TMP_DIR"' EXIT
-    tar -xzf "${TGZ_LIST[0]}" -C "$TMP_DIR"
-    if [[ ! -d "$TMP_DIR/platform-service" ]]; then
+    mkdir -p "$TMP_DIR/actual" "$TMP_DIR/expected" "$TMP_DIR/pkg"
+    tar -xzf "${TGZ_LIST[0]}" -C "$TMP_DIR/actual"
+    if [[ ! -d "$TMP_DIR/actual/platform-service" ]]; then
       echo "ERROR: archive ${TGZ_LIST[0]} does not contain platform-service/" >&2
       exit 1
     fi
-    if ! diff -ru -x VENDORED.md "$CANONICAL" "$TMP_DIR/platform-service"; then
+    helm package "$CANONICAL" --destination "$TMP_DIR/pkg" >/dev/null
+    tar -xzf "$TMP_DIR"/pkg/platform-service-*.tgz -C "$TMP_DIR/expected"
+    if ! diff -ru -x VENDORED.md "$TMP_DIR/expected/platform-service" "$TMP_DIR/actual/platform-service"; then
       echo "ERROR: resolved OCI platform-service archive drifted from canonical '$CANONICAL'" >&2
       exit 1
     fi
