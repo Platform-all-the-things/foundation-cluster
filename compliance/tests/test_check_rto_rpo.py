@@ -1,4 +1,4 @@
-"""Unit tests for compliance/schema/rto-rpo.schema.json and compliance/check_rto_rpo.py."""
+"""Unit tests for compliance/check_rto_rpo.py against unified compliance-profile.yaml."""
 
 from __future__ import annotations
 
@@ -16,55 +16,59 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import check_rto_rpo  # noqa: E402
 import pitr_manifest  # noqa: E402
 
-SCHEMA_PATH = REPO_ROOT / "compliance" / "schema" / "rto-rpo.schema.json"
-TARGETS_PATH = REPO_ROOT / "compliance" / "profiles" / "rto-rpo.targets.json"
+SAMPLE_PROFILE = REPO_ROOT / "clients" / "sample" / "compliance-profile.yaml"
 FIXTURES = REPO_ROOT / "compliance" / "tests" / "fixtures"
 
 
 class TestAvailabilityTargets(unittest.TestCase):
     def setUp(self) -> None:
-        self.targets = json.loads(TARGETS_PATH.read_text(encoding="utf-8"))
+        self.profile = check_rto_rpo.load_profile(SAMPLE_PROFILE)
         self.manifest = json.loads(
             (FIXTURES / "pitr-manifest-sample.json").read_text(encoding="utf-8")
         )
 
-    def test_targets_conform_to_schema(self) -> None:
-        check_rto_rpo.validate_targets_document(self.targets, schema_path=SCHEMA_PATH)
+    def test_sample_profile_availability_valid(self) -> None:
+        check_rto_rpo.validate_profile_availability(self.profile)
 
-    def test_negative_schema_rejects_extra_property(self) -> None:
-        bad = copy.deepcopy(self.targets)
-        bad["availabilityTargets"]["tiers"]["production"]["unexpected"] = 1
-        with self.assertRaises(Exception):
-            check_rto_rpo.validate_targets_document(bad, schema_path=SCHEMA_PATH)
+    def test_negative_profile_rejects_extra_property(self) -> None:
+        bad = copy.deepcopy(self.profile)
+        bad["availability"]["unexpected"] = 1
+        with self.assertRaises(ValueError):
+            check_rto_rpo.validate_profile_availability(bad)
 
-    def test_negative_schema_rejects_missing_tier(self) -> None:
-        bad = copy.deepcopy(self.targets)
-        del bad["availabilityTargets"]["tiers"]["production"]
-        with self.assertRaises(Exception):
-            check_rto_rpo.validate_targets_document(bad, schema_path=SCHEMA_PATH)
+    def test_negative_profile_rejects_missing_tier_target(self) -> None:
+        bad = copy.deepcopy(self.profile)
+        del bad["availability"]["rto_minutes"]["production"]
+        drill = json.loads(
+            (FIXTURES / "pitr-drill-pass-production.json").read_text(encoding="utf-8")
+        )
+        with self.assertRaises(ValueError):
+            check_rto_rpo.evaluate_drill(bad, drill, manifest=self.manifest)
 
     def test_negative_production_looser_than_staging_refused(self) -> None:
-        bad = copy.deepcopy(self.targets)
-        bad["availabilityTargets"]["tiers"]["production"]["rtoSeconds"] = 1200
+        bad = copy.deepcopy(self.profile)
+        bad["availability"]["rto_minutes"]["production"] = 480
         with self.assertRaises(ValueError):
-            check_rto_rpo.validate_targets_document(bad, schema_path=SCHEMA_PATH)
+            check_rto_rpo.validate_profile_availability(bad)
 
     def test_positive_production_drill_passes_with_manifest(self) -> None:
         drill = json.loads(
             (FIXTURES / "pitr-drill-pass-production.json").read_text(encoding="utf-8")
         )
         res = check_rto_rpo.evaluate_drill(
-            self.targets, drill, schema_path=SCHEMA_PATH, manifest=self.manifest
+            self.profile, drill, manifest=self.manifest
         )
         self.assertTrue(res["ok"])
         self.assertEqual(res["violations"], [])
+        self.assertEqual(res["target_rto_seconds"], 3600)
+        self.assertEqual(res["target_rpo_seconds"], 300)
 
     def test_positive_timestamp_derived_staging_drill_passes(self) -> None:
         drill = json.loads(
             (FIXTURES / "pitr-drill-pass-timestamps.json").read_text(encoding="utf-8")
         )
         res = check_rto_rpo.evaluate_drill(
-            self.targets, drill, schema_path=SCHEMA_PATH, manifest=self.manifest
+            self.profile, drill, manifest=self.manifest
         )
         self.assertTrue(res["ok"])
         self.assertEqual(res["measured_rto_seconds"], 270.0)
@@ -85,7 +89,7 @@ class TestAvailabilityTargets(unittest.TestCase):
                 "measured_rpo_seconds": 60,
             }
             res = check_rto_rpo.evaluate_drill(
-                self.targets, drill, schema_path=SCHEMA_PATH, manifest=built
+                self.profile, drill, manifest=built
             )
             self.assertTrue(res["ok"])
 
@@ -94,7 +98,7 @@ class TestAvailabilityTargets(unittest.TestCase):
             (FIXTURES / "pitr-drill-fail-rto.json").read_text(encoding="utf-8")
         )
         res = check_rto_rpo.evaluate_drill(
-            self.targets, drill, schema_path=SCHEMA_PATH, manifest=self.manifest
+            self.profile, drill, manifest=self.manifest
         )
         self.assertFalse(res["ok"])
         self.assertTrue(any("RTO" in v for v in res["violations"]))
@@ -104,7 +108,7 @@ class TestAvailabilityTargets(unittest.TestCase):
             (FIXTURES / "pitr-drill-fail-rpo.json").read_text(encoding="utf-8")
         )
         res = check_rto_rpo.evaluate_drill(
-            self.targets, drill, schema_path=SCHEMA_PATH, manifest=self.manifest
+            self.profile, drill, manifest=self.manifest
         )
         self.assertFalse(res["ok"])
         self.assertTrue(any("RPO" in v for v in res["violations"]))
@@ -114,7 +118,7 @@ class TestAvailabilityTargets(unittest.TestCase):
             (FIXTURES / "pitr-drill-fail-unverified.json").read_text(encoding="utf-8")
         )
         res = check_rto_rpo.evaluate_drill(
-            self.targets, drill, schema_path=SCHEMA_PATH, manifest=self.manifest
+            self.profile, drill, manifest=self.manifest
         )
         self.assertFalse(res["ok"])
         self.assertIn("restore_verified is not true", res["violations"])
@@ -126,16 +130,14 @@ class TestAvailabilityTargets(unittest.TestCase):
         drill["backup_id"] = "backup-999"
         with self.assertRaises(ValueError):
             check_rto_rpo.evaluate_drill(
-                self.targets, drill, schema_path=SCHEMA_PATH, manifest=self.manifest
+                self.profile, drill, manifest=self.manifest
             )
 
     def test_negative_cli_exit_codes(self) -> None:
         rc_pass = check_rto_rpo.main(
             [
-                "--targets",
-                str(TARGETS_PATH),
-                "--schema",
-                str(SCHEMA_PATH),
+                "--profile",
+                str(SAMPLE_PROFILE),
                 "--drill-result",
                 str(FIXTURES / "pitr-drill-pass-production.json"),
                 "--pitr-manifest",
@@ -146,10 +148,8 @@ class TestAvailabilityTargets(unittest.TestCase):
 
         rc_fail_rto = check_rto_rpo.main(
             [
-                "--targets",
-                str(TARGETS_PATH),
-                "--schema",
-                str(SCHEMA_PATH),
+                "--profile",
+                str(SAMPLE_PROFILE),
                 "--drill-result",
                 str(FIXTURES / "pitr-drill-fail-rto.json"),
             ]
@@ -158,10 +158,8 @@ class TestAvailabilityTargets(unittest.TestCase):
 
         rc_fail_rpo = check_rto_rpo.main(
             [
-                "--targets",
-                str(TARGETS_PATH),
-                "--schema",
-                str(SCHEMA_PATH),
+                "--profile",
+                str(SAMPLE_PROFILE),
                 "--drill-result",
                 str(FIXTURES / "pitr-drill-fail-rpo.json"),
             ]

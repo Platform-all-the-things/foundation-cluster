@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Check PostgreSQL PITR restore drill results against per-tier RTO and RPO targets.
+"""Check PostgreSQL PITR restore drill results against compliance-profile.yaml RTO/RPO targets.
 
-Validates the tier targets file against compliance/schema/rto-rpo.schema.json,
-reads a restore drill result (and optional row-41 pitr_manifest.py manifest.json),
-and fails loudly if measured recovery time (RTO) or recovery point (RPO) exceeds
-the target for the drill's tier.
+Reads availability.rto_minutes and availability.rpo_minutes from the repository's
+unified compliance-profile.yaml format (version: 1, name, residency, availability,
+keys, exceptions), reads a restore drill result (and optional row-41
+pitr_manifest.py manifest.json), and fails loudly if measured recovery time (RTO)
+or recovery point (RPO) exceeds the tier target.
 """
 
 from __future__ import annotations
@@ -16,7 +17,12 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-REQUIRED_TIERS = ("local", "dev", "staging", "production")
+import yaml
+
+ALLOWED_TOP_LEVEL_KEYS = {"version", "name", "residency", "availability", "keys", "exceptions"}
+ALLOWED_AVAILABILITY_KEYS = {"multi_zone_database", "rto_minutes", "rpo_minutes"}
+TARGET_TIERS = ("staging", "production")
+ALL_DRILL_TIERS = ("local", "staging", "production")
 SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
 
 
@@ -29,71 +35,61 @@ def _parse_iso(ts: str, field: str) -> datetime:
         raise ValueError(f"invalid ISO-8601 timestamp for {field}: {ts!r}") from exc
 
 
-def validate_targets_document(targets: dict, schema_path: Path | None = None) -> None:
-    if not isinstance(targets, dict):
-        raise ValueError("targets document must be a JSON object")
+def load_profile(path: Path) -> dict:
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: expected YAML/JSON mapping")
+    return data
 
-    if schema_path is not None:
-        schema = json.loads(schema_path.read_text(encoding="utf-8"))
-        try:
-            import jsonschema  # type: ignore
 
-            jsonschema.validate(instance=targets, schema=schema)
-        except ModuleNotFoundError:
-            pass
+def validate_profile_availability(profile: dict) -> None:
+    """Validate availability section of the unified compliance-profile.yaml."""
+    if not isinstance(profile, dict):
+        raise ValueError("compliance profile must be a mapping")
 
-    allowed_top = {"schemaVersion", "availabilityTargets"}
-    extra_top = set(targets.keys()) - allowed_top
+    extra_top = set(profile.keys()) - ALLOWED_TOP_LEVEL_KEYS
     if extra_top:
-        raise ValueError(f"unexpected top-level keys in targets: {sorted(extra_top)}")
-    if targets.get("schemaVersion") != 1:
-        raise ValueError("schemaVersion must be 1")
+        raise ValueError(f"unexpected top-level keys in compliance profile: {sorted(extra_top)}")
+    if profile.get("version") != 1:
+        raise ValueError("compliance profile version must be 1")
+    name = profile.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("compliance profile name must be a non-empty string")
 
-    avail = targets.get("availabilityTargets")
-    if not isinstance(avail, dict) or set(avail.keys()) != {"tiers"}:
-        raise ValueError("availabilityTargets must contain only 'tiers'")
+    avail = profile.get("availability")
+    if avail is None:
+        avail = {}
+    if not isinstance(avail, dict):
+        raise ValueError("availability must be a mapping")
 
-    tiers = avail.get("tiers")
-    if not isinstance(tiers, dict):
-        raise ValueError("availabilityTargets.tiers must be an object")
-    if set(tiers.keys()) != set(REQUIRED_TIERS):
-        raise ValueError(
-            f"availabilityTargets.tiers must define exactly {list(REQUIRED_TIERS)}, "
-            f"got {sorted(tiers.keys())}"
-        )
+    extra_avail = set(avail.keys()) - ALLOWED_AVAILABILITY_KEYS
+    if extra_avail:
+        raise ValueError(f"availability has unexpected keys: {sorted(extra_avail)}")
 
-    allowed_tier_keys = {
-        "rtoSeconds",
-        "rpoSeconds",
-        "backupFrequencySeconds",
-        "drillEvidenceRequired",
-    }
-    for tier_name, cfg in tiers.items():
-        if not isinstance(cfg, dict):
-            raise ValueError(f"tier {tier_name!r} must be an object")
-        extra = set(cfg.keys()) - allowed_tier_keys
-        if extra:
-            raise ValueError(f"tier {tier_name!r} has unexpected keys: {sorted(extra)}")
-        rto = cfg.get("rtoSeconds")
-        rpo = cfg.get("rpoSeconds")
-        req_ev = cfg.get("drillEvidenceRequired")
-        if isinstance(rto, bool) or not isinstance(rto, int) or rto < 1:
-            raise ValueError(f"tier {tier_name!r}: rtoSeconds must be an integer >= 1")
-        if isinstance(rpo, bool) or not isinstance(rpo, int) or rpo < 0:
-            raise ValueError(f"tier {tier_name!r}: rpoSeconds must be an integer >= 0")
-        if not isinstance(req_ev, bool):
-            raise ValueError(f"tier {tier_name!r}: drillEvidenceRequired must be a boolean")
-        if "backupFrequencySeconds" in cfg:
-            bf = cfg["backupFrequencySeconds"]
-            if isinstance(bf, bool) or not isinstance(bf, int) or bf < 1:
+    if "multi_zone_database" in avail and not isinstance(avail["multi_zone_database"], bool):
+        raise ValueError("availability.multi_zone_database must be a boolean")
+
+    for key in ("rto_minutes", "rpo_minutes"):
+        mapping = avail.get(key)
+        if mapping is None:
+            continue
+        if not isinstance(mapping, dict):
+            raise ValueError(f"availability.{key} must be a mapping")
+        for tier_name, minutes in mapping.items():
+            if tier_name not in TARGET_TIERS:
                 raise ValueError(
-                    f"tier {tier_name!r}: backupFrequencySeconds must be an integer >= 1"
+                    f"availability.{key} tier {tier_name!r} must be one of {list(TARGET_TIERS)}"
                 )
-
-    if tiers["production"]["rtoSeconds"] > tiers["staging"]["rtoSeconds"]:
-        raise ValueError("production rtoSeconds must be <= staging rtoSeconds")
-    if tiers["production"]["rpoSeconds"] > tiers["staging"]["rpoSeconds"]:
-        raise ValueError("production rpoSeconds must be <= staging rpoSeconds")
+            if isinstance(minutes, bool) or not isinstance(minutes, int) or minutes <= 0:
+                raise ValueError(
+                    f"availability.{key}.{tier_name} must be a positive integer number of minutes"
+                )
+        if "production" in mapping and "staging" in mapping:
+            if mapping["production"] > mapping["staging"]:
+                raise ValueError(
+                    f"availability.{key}.production ({mapping['production']}) "
+                    f"must be <= staging ({mapping['staging']})"
+                )
 
 
 def verify_pitr_manifest_alignment(manifest: dict, drill: dict) -> None:
@@ -158,50 +154,74 @@ def extract_measurements(drill: dict) -> tuple[float, float]:
 
 
 def evaluate_drill(
-    targets: dict,
+    profile: dict,
     drill: dict,
-    schema_path: Path | None = None,
     manifest: dict | None = None,
 ) -> dict:
-    validate_targets_document(targets, schema_path=schema_path)
+    validate_profile_availability(profile)
 
     if not isinstance(drill, dict):
         raise ValueError("drill result must be a JSON object")
 
     tier = drill.get("tier")
-    tiers = targets["availabilityTargets"]["tiers"]
-    if tier not in tiers:
-        raise ValueError(f"unknown tier {tier!r}; expected one of {list(REQUIRED_TIERS)}")
+    if tier not in ALL_DRILL_TIERS:
+        raise ValueError(f"unknown tier {tier!r}; expected one of {list(ALL_DRILL_TIERS)}")
 
     if manifest is not None:
         verify_pitr_manifest_alignment(manifest, drill)
 
     measured_rto, measured_rpo = extract_measurements(drill)
-    target = tiers[tier]
-    target_rto = target["rtoSeconds"]
-    target_rpo = target["rpoSeconds"]
+
+    if tier == "local":
+        violations = [] if drill.get("restore_verified") is True else ["restore_verified is not true"]
+        return {
+            "ok": len(violations) == 0,
+            "profile": profile["name"],
+            "tier": tier,
+            "backup_id": drill.get("backup_id", ""),
+            "restore_point": drill.get("restore_point", ""),
+            "measured_rto_seconds": measured_rto,
+            "target_rto_seconds": None,
+            "measured_rpo_seconds": measured_rpo,
+            "target_rpo_seconds": None,
+            "violations": violations,
+        }
+
+    avail = profile.get("availability") or {}
+    rto_map = avail.get("rto_minutes") or {}
+    rpo_map = avail.get("rpo_minutes") or {}
+    if tier not in rto_map:
+        raise ValueError(f"compliance profile missing availability.rto_minutes.{tier}")
+    if tier not in rpo_map:
+        raise ValueError(f"compliance profile missing availability.rpo_minutes.{tier}")
+
+    target_rto_seconds = rto_map[tier] * 60
+    target_rpo_seconds = rpo_map[tier] * 60
 
     violations: list[str] = []
     if drill.get("restore_verified") is not True:
         violations.append("restore_verified is not true")
-    if measured_rto > target_rto:
+    if measured_rto > target_rto_seconds:
         violations.append(
-            f"measured RTO {measured_rto:.1f}s exceeds {tier} target {target_rto}s"
+            f"measured RTO {measured_rto:.1f}s exceeds {tier} target "
+            f"{target_rto_seconds}s ({rto_map[tier]}m)"
         )
-    if measured_rpo > target_rpo:
+    if measured_rpo > target_rpo_seconds:
         violations.append(
-            f"measured RPO {measured_rpo:.1f}s exceeds {tier} target {target_rpo}s"
+            f"measured RPO {measured_rpo:.1f}s exceeds {tier} target "
+            f"{target_rpo_seconds}s ({rpo_map[tier]}m)"
         )
 
     return {
         "ok": len(violations) == 0,
+        "profile": profile["name"],
         "tier": tier,
         "backup_id": drill.get("backup_id", ""),
         "restore_point": drill.get("restore_point", ""),
         "measured_rto_seconds": measured_rto,
-        "target_rto_seconds": target_rto,
+        "target_rto_seconds": target_rto_seconds,
         "measured_rpo_seconds": measured_rpo,
-        "target_rpo_seconds": target_rpo,
+        "target_rpo_seconds": target_rpo_seconds,
         "violations": violations,
     }
 
@@ -209,16 +229,10 @@ def evaluate_drill(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--targets",
+        "--profile",
         type=Path,
-        default=Path("compliance/profiles/rto-rpo.targets.json"),
-        help="Path to per-tier RTO/RPO targets JSON",
-    )
-    parser.add_argument(
-        "--schema",
-        type=Path,
-        default=Path("compliance/schema/rto-rpo.schema.json"),
-        help="Path to RTO/RPO JSON Schema",
+        default=Path("compliance-profile.yaml"),
+        help="Path to unified compliance-profile.yaml carrying availability.rto_minutes and rpo_minutes",
     )
     parser.add_argument(
         "--drill-result",
@@ -235,14 +249,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        targets = json.loads(args.targets.read_text(encoding="utf-8"))
+        profile = load_profile(args.profile)
         drill = json.loads(args.drill_result.read_text(encoding="utf-8"))
         manifest = (
             json.loads(args.pitr_manifest.read_text(encoding="utf-8"))
             if args.pitr_manifest is not None
             else None
         )
-        result = evaluate_drill(targets, drill, schema_path=args.schema, manifest=manifest)
+        result = evaluate_drill(profile, drill, manifest=manifest)
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

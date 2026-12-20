@@ -3,6 +3,6 @@
   "backup_id": "backup-001",
   "restore_point": "pre_incident_cut",
   "restore_verified": true,
-  "measured_rto_seconds": 485,
+  "measured_rto_seconds": 3900,
   "measured_rpo_seconds": 20
 }
