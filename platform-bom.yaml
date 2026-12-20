@@ -1,0 +1,92 @@
+apiVersion: platform.all-the-things/v1alpha1
+kind: PlatformBOM
+metadata:
+  name: foundation-cluster-bom
+  owner: platform-foundation
+  description: Pinned platform Bill of Materials and version-skew policy for foundation-cluster.
+
+kubernetes:
+  supportedMinorRange:
+    min: "1.33"
+    max: "1.36"
+  maxTierMinorSkew: 1
+  tiers:
+    local:
+      k8s: "1.33"
+      agentLayerProfile: local
+    staging:
+      k8s: "1.36"
+      agentLayerProfile: default
+    production:
+      k8s: "1.36"
+      agentLayerProfile: default
+
+tooling:
+  helm: "v4.3.3"
+  kind: "v0.30.0"
+
+charts:
+  backstage:
+    version: "0.1.0"
+    appVersion: "22-alpine"
+    image:
+      repository: docker.io/library/node
+      tag: "22-alpine"
+      digest: sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+  cloud-adapter:
+    version: "0.1.0"
+    appVersion: "0.1.0"
+  platform-service:
+    version: "0.1.0"
+  shared-postgres:
+    version: "0.1.0"
+    appVersion: "18"
+    image:
+      repository: docker.io/library/postgres
+      tag: "18"
+      digest: sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+  smoke-check:
+    version: "0.1.0"
+    appVersion: "1.29-alpine"
+    image:
+      repository: docker.io/nginxinc/nginx-unprivileged
+      tag: "1.29-alpine"
+      digest: sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+
+agentLayer:
+  gateway-api-crds:
+    version: v1.7.1
+    sha256: cf9ea2a1d53aec68bacc6cc47985cdd8143b6fb217ef6e6944693555acb67f54
+  agentgateway-crds:
+    version: v1.8.1
+    digest: sha256:52711651d4afe72d690bc2c500094054a0a63f665ccc85b50b76062487d4d408
+  agentgateway:
+    version: v1.8.1
+    digest: sha256:cd6f775d60e421c877823c51b4b07bfedefae35d5c62eee0a40431794ba4f03a
+  kagent-crds:
+    version: "1.1.0"
+    digest: sha256:d181713f787ef50a0f76a6edcb0f205c3c6ea50ee7e1ae6162f74bb572f0547a
+    overrides:
+      local:
+        version: "0.10.7"
+        digest: sha256:c680b3998422986d04a222d25993251e26ba05b8f69a02a8e08783ab465dc0b3
+  kagent:
+    version: "1.1.0"
+    digest: sha256:5fb0e75ce673aaf8d03cbe5b2b38e8c3ba13004fd7f9f07e820c649c57faca2e
+    overrides:
+      local:
+        version: "0.10.7"
+        digest: sha256:b3c52625e511823cf474cfdc15757eb75286a2db0d09beb36a980acad40e4950
+  agentregistry:
+    version: "0.5.0"
+    digest: sha256:9cba246d85b666fc597d2e4a03785fb68b0b06077ff9371f27575d84208abd5c
+  spire-crds:
+    version: "0.6.1"
+    sha256: ce982e63fc375e392b014fc99e621a55442ab886052413e9bb052f72d66580a8
+  spire:
+    version: "0.31.1"
+    sha256: fadcfc86674c88d83fd3a7a0d6379933fd1f6b0e5cd31b292e6e9571917ef6af
+
+pairedComponents:
+  - [agentgateway-crds, agentgateway]
+  - [kagent-crds, kagent]
