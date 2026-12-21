@@ -1,0 +1,72 @@
+{{- include "agent-gateway-policy.validate" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "agent-gateway-policy.fullname" . }}-envoy-config
+  labels:
+    {{- include "agent-gateway-policy.labels" . | nindent 4 }}
+data:
+  envoy.yaml: |
+    static_resources:
+      listeners:
+        - name: listener_http
+          address:
+            socket_address:
+              address: 0.0.0.0
+              port_value: {{ .Values.envoyPort }}
+          filter_chains:
+            - filters:
+                - name: envoy.filters.network.http_connection_manager
+                  typed_config:
+                    "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                    stat_prefix: agent_gateway_cb
+                    route_config:
+                      name: local_route
+                      virtual_hosts:
+                        - name: agent_backend
+                          domains: ["*"]
+                          routes:
+                            - match:
+                                prefix: "/_envoy/healthz"
+                              direct_response:
+                                status: 200
+                                body:
+                                  inline_string: "ok\n"
+                            - match:
+                                prefix: "/"
+                              route:
+                                cluster: agent_backend_cluster
+                                timeout: {{ .Values.policy.circuitBreaker.requestTimeout }}
+                    http_filters:
+                      - name: envoy.filters.http.router
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+      clusters:
+        - name: agent_backend_cluster
+          type: STRICT_DNS
+          connect_timeout: 2s
+          lb_policy: ROUND_ROBIN
+          common_lb_config:
+            healthy_panic_threshold:
+              value: 0
+          circuit_breakers:
+            thresholds:
+              - max_connections: {{ .Values.policy.circuitBreaker.maxConnections }}
+                max_pending_requests: {{ .Values.policy.circuitBreaker.maxPendingRequests }}
+                max_requests: {{ .Values.policy.circuitBreaker.maxRequests }}
+                max_retries: 0
+          outlier_detection:
+            consecutive_5xx: {{ .Values.policy.circuitBreaker.consecutiveFailures }}
+            interval: {{ .Values.policy.circuitBreaker.interval }}
+            base_ejection_time: {{ .Values.policy.circuitBreaker.baseEjectionTime }}
+            max_ejection_percent: {{ .Values.policy.circuitBreaker.maxEjectionPercent }}
+            enforcing_consecutive_5xx: 100
+          load_assignment:
+            cluster_name: agent_backend_cluster
+            endpoints:
+              - lb_endpoints:
+                  - endpoint:
+                      address:
+                        socket_address:
+                          address: {{ include "agent-gateway-policy.fullname" . }}-backend
+                          port_value: {{ .Values.service.port }}

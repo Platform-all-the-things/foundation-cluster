@@ -1,0 +1,16 @@
+{{- include "agent-gateway-policy.validate" . -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "agent-gateway-policy.fullname" . }}
+  labels:
+    {{- include "agent-gateway-policy.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "agent-gateway-policy.envoySelectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP

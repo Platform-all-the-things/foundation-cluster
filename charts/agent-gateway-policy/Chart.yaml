@@ -1,0 +1,12 @@
+apiVersion: v2
+name: agent-gateway-policy
+description: Per-agent gateway quotas, rate limits, and circuit breakers on agentgateway and Envoy (capability row 55).
+type: application
+version: 0.1.0
+appVersion: "22-alpine"
+home: https://github.com/Platform-all-the-things/foundation-cluster
+sources:
+  - https://github.com/Platform-all-the-things/foundation-cluster
+annotations:
+  org.profile: foundation
+  org.owner: platform-foundation

@@ -1,0 +1,106 @@
+{{- include "agent-gateway-policy.validate" . -}}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "agent-gateway-policy.fullname" . }}-test
+  labels:
+    {{- include "agent-gateway-policy.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  serviceAccountName: {{ include "agent-gateway-policy.serviceAccountName" . }}
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: {{ .Values.podSecurityContext.runAsUser }}
+    fsGroup: {{ .Values.podSecurityContext.fsGroup }}
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: verify
+      image: {{ include "agent-gateway-policy.image" . | quote }}
+      imagePullPolicy: IfNotPresent
+      env:
+        - name: BACKEND_URL
+          value: "http://{{ include "agent-gateway-policy.fullname" . }}-backend:{{ .Values.service.port }}"
+        - name: ENVOY_URL
+          value: "http://{{ include "agent-gateway-policy.fullname" . }}:{{ .Values.service.port }}"
+        - name: GATEWAY_ENABLED
+          value: {{ .Values.gateway.enabled | quote }}
+        - name: GATEWAY_URL
+          value: "http://{{ include "agent-gateway-policy.fullname" . }}-gw:{{ .Values.gateway.httpPort }}"
+        - name: GATEWAY_HOST
+          value: {{ .Values.gateway.hostname | quote }}
+      command:
+        - node
+        - -e
+        - |
+          const http = require("node:http");
+
+          function request(urlStr, headers = {}) {
+            return new Promise((resolve, reject) => {
+              const u = new URL(urlStr);
+              const req = http.request(
+                { hostname: u.hostname, port: u.port, path: u.pathname + u.search, method: "GET", headers, timeout: 5000 },
+                (res) => {
+                  let body = "";
+                  res.on("data", (c) => (body += c));
+                  res.on("end", () => resolve({ status: res.statusCode, body }));
+                }
+              );
+              req.on("error", reject);
+              req.on("timeout", () => req.destroy(new Error("timeout")));
+              req.end();
+            });
+          }
+
+          async function main() {
+            const b = await request(`${process.env.BACKEND_URL}/healthz`);
+            if (b.status !== 200) throw new Error(`backend /healthz returned ${b.status}`);
+            console.log("ok backend /healthz 200");
+
+            const e = await request(`${process.env.ENVOY_URL}/api/agent`, { "x-agent-id": "helm-test-agent" });
+            if (e.status !== 200) throw new Error(`envoy /api/agent returned ${e.status}: ${e.body}`);
+            console.log("ok envoy /api/agent 200");
+
+            if (process.env.GATEWAY_ENABLED === "true") {
+              let ok = false;
+              let last = null;
+              for (let i = 0; i < 15; i++) {
+                try {
+                  last = await request(`${process.env.GATEWAY_URL}/api/agent`, {
+                    Host: process.env.GATEWAY_HOST,
+                    "x-agent-id": "helm-test-gateway",
+                  });
+                  if (last.status === 200) {
+                    ok = true;
+                    break;
+                  }
+                } catch (err) {
+                  last = { status: 0, body: String(err) };
+                }
+                await new Promise((r) => setTimeout(r, 1000));
+              }
+              if (!ok) throw new Error(`gateway /api/agent failed: ${JSON.stringify(last)}`);
+              console.log("ok gateway /api/agent 200");
+            }
+          }
+
+          main().catch((err) => {
+            console.error(err);
+            process.exit(1);
+          });
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: 20m
+          memory: 32Mi
+        limits:
+          cpu: 100m
+          memory: 96Mi

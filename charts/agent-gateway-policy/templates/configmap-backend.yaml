@@ -1,0 +1,80 @@
+{{- include "agent-gateway-policy.validate" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "agent-gateway-policy.fullname" . }}-backend-app
+  labels:
+    {{- include "agent-gateway-policy.labels" . | nindent 4 }}
+data:
+  server.mjs: |
+    import http from "node:http";
+
+    const port = Number(process.env.PORT || "8080");
+    let mode = "healthy";
+    let failDelayMs = 500;
+    let agentHits = 0;
+
+    function sendJson(res, status, body) {
+      const payload = JSON.stringify(body);
+      res.writeHead(status, {
+        "content-type": "application/json",
+        "content-length": Buffer.byteLength(payload),
+      });
+      res.end(payload);
+    }
+
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+
+      if (url.pathname === "/healthz") {
+        return sendJson(res, 200, { ok: true, mode });
+      }
+
+      if (url.pathname === "/_admin/stats") {
+        return sendJson(res, 200, { mode, failDelayMs, agentHits });
+      }
+
+      if (url.pathname === "/_admin/mode") {
+        const nextMode = url.searchParams.get("state");
+        if (nextMode === "healthy" || nextMode === "fail") {
+          mode = nextMode;
+        }
+        const delayParam = url.searchParams.get("delayMs");
+        if (delayParam !== null && /^\d+$/.test(delayParam)) {
+          failDelayMs = Number(delayParam);
+        }
+        if (url.searchParams.get("reset") === "1") {
+          agentHits = 0;
+        }
+        return sendJson(res, 200, { ok: true, mode, failDelayMs, agentHits });
+      }
+
+      if (url.pathname === "/api/agent" || url.pathname.startsWith("/api/agent/")) {
+        agentHits += 1;
+        const hitNum = agentHits;
+        const agent = String(req.headers["x-agent-id"] || "anonymous");
+        if (mode === "fail") {
+          setTimeout(() => {
+            sendJson(res, 500, {
+              ok: false,
+              error: "backend_unhealthy",
+              agent,
+              hits: hitNum,
+            });
+          }, failDelayMs);
+          return;
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          agent,
+          hits: hitNum,
+          mode,
+        });
+      }
+
+      return sendJson(res, 404, { ok: false, error: "not_found" });
+    });
+
+    server.listen(port, "0.0.0.0", () => {
+      console.log(`agent-gateway-policy backend listening on ${port}`);
+    });
