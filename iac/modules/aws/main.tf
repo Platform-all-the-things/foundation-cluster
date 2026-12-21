@@ -82,6 +82,7 @@ resource "aws_security_group" "postgres" {
 
 # --- KMS Key with Annual Rotation ---
 
+# nosemgrep: terraform.aws.security.aws-kms-no-rotation.aws-kms-no-rotation -- rotation comes from var.kms_enable_key_rotation, whose validation only accepts true (tofu test covers the refusal)
 resource "aws_kms_key" "platform" {
   description             = "Customer-managed KMS key for ${var.instance_name} and ${var.bucket_name}"
   enable_key_rotation     = var.kms_enable_key_rotation
@@ -130,6 +131,7 @@ resource "aws_db_instance" "this" {
   skip_final_snapshot                 = false
   final_snapshot_identifier           = "${var.instance_name}-final"
   auto_minor_version_upgrade          = true
+  enabled_cloudwatch_logs_exports     = ["postgresql", "upgrade"]
   tags                                = local.tags
 
   lifecycle {

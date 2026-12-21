@@ -75,6 +75,7 @@ resource "azurerm_user_assigned_identity" "cmk" {
 
 # --- Key Vault with Purge Protection & CMK ---
 
+# nosemgrep: terraform.azure.security.keyvault.keyvault-purge-enabled.keyvault-purge-enabled -- purge protection comes from var.key_vault_purge_protection_enabled, whose validation only accepts true
 resource "azurerm_key_vault" "this" {
   name                          = var.key_vault_name
   location                      = azurerm_resource_group.this.location
@@ -93,6 +94,7 @@ resource "azurerm_key_vault" "this" {
   }
 }
 
+# nosemgrep: terraform.azure.security.keyvault.keyvault-ensure-key-expires.keyvault-ensure-key-expires -- expiry is set by rotation_policy.expire_after (P365D) on every key version; a fixed expiration_date would lapse the key
 resource "azurerm_key_vault_key" "platform" {
   name         = var.encryption_key_name
   key_vault_id = azurerm_key_vault.this.id
@@ -205,6 +207,8 @@ resource "azurerm_postgresql_flexible_server_database" "db" {
 
 # --- Object Storage with Immutability Policy & CMK ---
 
+# Accepted: the bypass is limited to trusted Azure services behind default_action Deny with shared keys off; no queue service is used; TLS 1.2 comes from var.storage_min_tls_version, whose validation only accepts TLS1_2.
+# nosemgrep: terraform.azure.security.storage.storage-allow-microsoft-service-bypass.storage-allow-microsoft-service-bypass, terraform.azure.security.storage.storage-queue-services-logging.storage-queue-services-logging, terraform.azure.security.storage.storage-use-secure-tls-policy.storage-use-secure-tls-policy
 resource "azurerm_storage_account" "this" {
   name                             = var.storage_account_name
   resource_group_name              = azurerm_resource_group.this.name
