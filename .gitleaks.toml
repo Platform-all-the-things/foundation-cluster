@@ -1,0 +1,9 @@
+# Extends the default gitleaks rules. The only allowlist: sha256 checksums that pin downloaded files
+# (e.g. GATEWAY_API_SHA256="..."); they look like API keys but are public integrity values.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "sha256 checksums that pin downloaded files"
+regexTarget = "line"
+regexes = ['''(?i)sha256[a-z_]*\s*[=:]\s*["']?[0-9a-f]{64}["']?''']
