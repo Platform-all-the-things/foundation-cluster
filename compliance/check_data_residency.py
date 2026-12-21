@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Data-residency compliance profile validator and region allowlist checker.
+"""Data-residency region allowlist checker for the unified compliance-profile.yaml.
 
-Validates a client compliance-profile.yaml against compliance-profile.schema.json
-and region-catalog.json, then verifies that adapter values, IaC stack variables,
-and service endpoints resolve only to regions inside residency.allowed_regions.
+Reads residency.allowed_regions from the repository's compliance-profile.yaml
+format (version: 1, name, residency.{enforce,allowed_regions}, availability,
+keys, exceptions), validates region codes against region-catalog.json, and
+verifies that adapter values, IaC stack variables, and service endpoints
+resolve only to allowed regions.
 """
 
 from __future__ import annotations
@@ -18,16 +20,13 @@ from urllib.parse import urlparse
 
 import yaml
 
-try:
-    import jsonschema
-except ImportError:  # pragma: no cover - optional outside CI
-    jsonschema = None
-
 COMPLIANCE_DIR = Path(__file__).resolve().parent
-DEFAULT_SCHEMA_PATH = COMPLIANCE_DIR / "schema" / "compliance-profile.schema.json"
 DEFAULT_CATALOG_PATH = COMPLIANCE_DIR / "region-catalog.json"
 
+PROVIDERS = ("gke", "aks", "eks")
+ALLOWED_TOP_LEVEL_KEYS = {"version", "name", "residency", "availability", "keys", "retention", "exceptions"}
 REGION_CODE_RE = re.compile(r"^[a-z][a-z0-9-]{1,31}$")
+
 # Matches region-qualified cloud and invented endpoints such as:
 #   db.ap-southeast-5.rds.amazonaws.com
 #   bucket.s3.eu-central-1.amazonaws.com
@@ -84,51 +83,55 @@ def normalize_region_or_az(value: str) -> str:
     return cleaned
 
 
-def validate_profile_structure(profile: Any, schema_path: Path = DEFAULT_SCHEMA_PATH) -> list[str]:
-    """Validate compliance profile against JSON Schema (and structural fallback)."""
+def validate_profile_structure(profile: Any) -> list[str]:
+    """Validate the unified compliance-profile.yaml structure (matching scripts/check_compliance.py)."""
     errors: list[str] = []
-    schema = load_json(schema_path)
+    if not isinstance(profile, dict):
+        return ["profile_invalid: profile must be a YAML/JSON mapping"]
 
-    if jsonschema is not None:
-        validator = jsonschema.Draft202012Validator(schema)
-        for err in sorted(validator.iter_errors(profile), key=lambda e: list(e.absolute_path)):
-            loc = ".".join(str(p) for p in err.absolute_path) or "<root>"
-            errors.append(f"schema violation at {loc}: {err.message}")
+    extra_top = sorted(set(profile.keys()) - ALLOWED_TOP_LEVEL_KEYS)
+    if extra_top:
+        errors.append(f"profile_invalid: unexpected top-level properties {extra_top}")
+
+    if profile.get("version") != 1:
+        errors.append("profile_invalid: version must be 1")
+    name = profile.get("name")
+    if not isinstance(name, str) or not name.strip():
+        errors.append("profile_invalid: name must be a non-empty string")
+
+    res = profile.get("residency")
+    if res is None:
+        res = {}
+    if not isinstance(res, dict):
+        errors.append("profile_invalid: residency must be a mapping")
         return errors
 
-    # Belt-and-suspenders structural validation if jsonschema is not installed.
-    if not isinstance(profile, dict):
-        return ["schema violation at <root>: profile must be an object"]
+    enforce = res.get("enforce", False)
+    if not isinstance(enforce, bool):
+        errors.append("profile_invalid: residency.enforce must be true or false")
+        return errors
 
-    allowed_top = {"apiVersion", "kind", "metadata", "region_sets", "residency"}
-    extra_top = set(profile.keys()) - allowed_top
-    if extra_top:
-        errors.append(f"schema violation at <root>: unexpected properties {sorted(extra_top)}")
-
-    if profile.get("apiVersion") != "compliance.platform.example/v1":
-        errors.append("schema violation at apiVersion: must be 'compliance.platform.example/v1'")
-    if profile.get("kind") != "ComplianceProfile":
-        errors.append("schema violation at kind: must be 'ComplianceProfile'")
-
-    metadata = profile.get("metadata")
-    if not isinstance(metadata, dict):
-        errors.append("schema violation at metadata: required object")
-    else:
-        for req in ("name", "client", "framework"):
-            if not isinstance(metadata.get(req), str) or not metadata[req].strip():
-                errors.append(f"schema violation at metadata.{req}: required non-empty string")
-
-    residency = profile.get("residency")
-    if not isinstance(residency, dict):
-        errors.append("schema violation at residency: required object")
-    else:
-        allowed_regions = residency.get("allowed_regions")
-        if not isinstance(allowed_regions, list) or len(allowed_regions) == 0:
-            errors.append("schema violation at residency.allowed_regions: required non-empty list")
+    if enforce:
+        ar = res.get("allowed_regions")
+        if not isinstance(ar, dict) or not ar:
+            errors.append("missing_allowlist: residency.enforce is true but residency.allowed_regions is missing or empty")
         else:
-            for idx, r in enumerate(allowed_regions):
-                if not isinstance(r, str) or not REGION_CODE_RE.match(r):
-                    errors.append(f"schema violation at residency.allowed_regions[{idx}]: invalid region format")
+            for prov, regions in ar.items():
+                if prov not in PROVIDERS:
+                    errors.append(
+                        f"profile_invalid: residency.allowed_regions provider '{prov}' must be one of {list(PROVIDERS)}"
+                    )
+                    continue
+                if not isinstance(regions, list) or not regions:
+                    errors.append(
+                        f"missing_allowlist: residency.allowed_regions.{prov} must be a non-empty list of region names"
+                    )
+                    continue
+                for idx, region in enumerate(regions):
+                    if not isinstance(region, str) or not REGION_CODE_RE.match(region.strip().lower()):
+                        errors.append(
+                            f"profile_invalid: residency.allowed_regions.{prov}[{idx}] has invalid region format '{region}'"
+                        )
 
     return errors
 
@@ -137,34 +140,25 @@ def validate_profile_catalog(
     profile: dict[str, Any],
     catalog: dict[str, dict[str, str]],
 ) -> list[str]:
-    """Ensure every region in allowed_regions and region_sets exists in the catalog."""
+    """Ensure every region in residency.allowed_regions exists in the canonical catalog."""
     errors: list[str] = []
-    residency = profile.get("residency") or {}
-    allowed_regions = residency.get("allowed_regions")
-    if not isinstance(allowed_regions, list) or not allowed_regions:
-        errors.append("missing_allowlist: residency.allowed_regions must be a non-empty list")
+    res = profile.get("residency") or {}
+    if not res.get("enforce", False):
         return errors
 
-    for region in allowed_regions:
-        code = region.strip().lower()
-        if code not in catalog:
-            errors.append(f"unknown_region_code: residency.allowed_regions contains unknown region '{region}'")
+    ar = res.get("allowed_regions")
+    if not isinstance(ar, dict) or not ar:
+        return ["missing_allowlist: residency.allowed_regions must be a non-empty mapping"]
 
-    region_sets = profile.get("region_sets") or {}
-    if isinstance(region_sets, dict):
-        for set_name, set_cfg in region_sets.items():
-            if not isinstance(set_cfg, dict):
-                continue
-            for region in set_cfg.get("regions", []):
-                code = str(region).strip().lower()
-                if code not in catalog:
-                    errors.append(
-                        f"unknown_region_code: region_sets.{set_name} contains unknown region '{region}'"
-                    )
-
-        active_set = residency.get("active_set")
-        if active_set is not None and active_set not in region_sets:
-            errors.append(f"invalid_active_set: residency.active_set '{active_set}' is not defined in region_sets")
+    for prov, regions in ar.items():
+        if not isinstance(regions, list):
+            continue
+        for region in regions:
+            code = str(region).strip().lower()
+            if code not in catalog:
+                errors.append(
+                    f"unknown_region_code: residency.allowed_regions.{prov} contains unknown region '{region}'"
+                )
 
     return errors
 
@@ -174,7 +168,6 @@ def check_region_value(
     raw_value: str,
     allowed_regions: set[str],
     catalog: dict[str, dict[str, str]],
-    allow_local_dev: bool,
 ) -> list[str]:
     cleaned = raw_value.strip()
     if not cleaned:
@@ -184,7 +177,7 @@ def check_region_value(
     if code not in catalog:
         return [f"unknown_region_code: {source} resolved to unknown region '{cleaned}'"]
 
-    if code == "local" and allow_local_dev:
+    if code == "local":
         return []
 
     if code not in allowed_regions:
@@ -210,7 +203,6 @@ def extract_region_from_endpoint(endpoint: str, catalog: dict[str, dict[str, str
         if match:
             return match.group(1).lower()
 
-    # Fallback: check dot-separated labels against catalog (excluding generic 'local').
     labels = host.split(".")
     for label in labels:
         if label != "local" and label in catalog:
@@ -223,7 +215,6 @@ def check_endpoint(
     endpoint: str,
     allowed_regions: set[str],
     catalog: dict[str, dict[str, str]],
-    allow_local_dev: bool,
 ) -> list[str]:
     region = extract_region_from_endpoint(endpoint, catalog)
     if region is None:
@@ -233,20 +224,31 @@ def check_endpoint(
         region,
         allowed_regions,
         catalog,
-        allow_local_dev,
     )
 
 
 def check_adapter_file(
     path: Path,
-    allowed_regions: set[str],
+    allowed_by_provider: dict[str, set[str]],
+    all_allowed: set[str],
     catalog: dict[str, dict[str, str]],
-    allow_local_dev: bool,
-    enforce_endpoints: bool,
 ) -> list[str]:
     errors: list[str] = []
     data = load_yaml_or_json(path)
     cloud = (data.get("global") or {}).get("cloud") or {}
+    provider = str(cloud.get("provider") or "").strip().lower()
+
+    if provider == "local":
+        return []
+
+    if provider in PROVIDERS:
+        allowed_regions = allowed_by_provider.get(provider)
+        if not allowed_regions:
+            return [
+                f"region_outside_allowlist: {path} uses provider '{provider}' which has no allowed_regions in profile"
+            ]
+    else:
+        allowed_regions = all_allowed
 
     if "region" in cloud:
         errors.extend(
@@ -255,7 +257,6 @@ def check_adapter_file(
                 str(cloud.get("region") or ""),
                 allowed_regions,
                 catalog,
-                allow_local_dev,
             )
         )
     elif "location" in cloud:
@@ -265,37 +266,33 @@ def check_adapter_file(
                 str(cloud.get("location") or ""),
                 allowed_regions,
                 catalog,
-                allow_local_dev,
             )
         )
     else:
         errors.append(f"missing_region: {path} does not declare global.cloud.region or global.cloud.location")
 
-    if enforce_endpoints:
-        db = cloud.get("database") or {}
-        if isinstance(db, dict) and db.get("host"):
-            errors.extend(
-                check_endpoint(
-                    f"{path}:global.cloud.database.host",
-                    str(db["host"]),
-                    allowed_regions,
-                    catalog,
-                    allow_local_dev,
-                )
+    db = cloud.get("database") or {}
+    if isinstance(db, dict) and db.get("host"):
+        errors.extend(
+            check_endpoint(
+                f"{path}:global.cloud.database.host",
+                str(db["host"]),
+                allowed_regions,
+                catalog,
             )
-        endpoints = cloud.get("endpoints") or data.get("endpoints") or {}
-        if isinstance(endpoints, dict):
-            for key, val in endpoints.items():
-                if isinstance(val, str):
-                    errors.extend(
-                        check_endpoint(
-                            f"{path}:endpoints.{key}",
-                            val,
-                            allowed_regions,
-                            catalog,
-                            allow_local_dev,
-                        )
+        )
+    endpoints = cloud.get("endpoints") or data.get("endpoints") or {}
+    if isinstance(endpoints, dict):
+        for key, val in endpoints.items():
+            if isinstance(val, str):
+                errors.extend(
+                    check_endpoint(
+                        f"{path}:endpoints.{key}",
+                        val,
+                        allowed_regions,
+                        catalog,
                     )
+                )
     return errors
 
 
@@ -322,8 +319,6 @@ def check_iac_vars_file(
     path: Path,
     allowed_regions: set[str],
     catalog: dict[str, dict[str, str]],
-    allow_local_dev: bool,
-    enforce_endpoints: bool,
 ) -> list[str]:
     errors: list[str] = []
     if path.suffix == ".tf":
@@ -341,7 +336,6 @@ def check_iac_vars_file(
                     str(data[key]),
                     allowed_regions,
                     catalog,
-                    allow_local_dev,
                 )
             )
 
@@ -355,23 +349,20 @@ def check_iac_vars_file(
                         str(item),
                         allowed_regions,
                         catalog,
-                        allow_local_dev,
                     )
                 )
 
-    if enforce_endpoints:
-        for key, val in data.items():
-            if isinstance(val, str) and any(tok in key.lower() for tok in ("endpoint", "host", "url", "uri")):
-                checked_any = True
-                errors.extend(
-                    check_endpoint(
-                        f"{path}:{key}",
-                        val,
-                        allowed_regions,
-                        catalog,
-                        allow_local_dev,
-                    )
+    for key, val in data.items():
+        if isinstance(val, str) and any(tok in key.lower() for tok in ("endpoint", "host", "url", "uri")):
+            checked_any = True
+            errors.extend(
+                check_endpoint(
+                    f"{path}:{key}",
+                    val,
+                    allowed_regions,
+                    catalog,
                 )
+            )
 
     if not checked_any:
         errors.append(f"missing_region: {path} contains no region, location, or availability_zones variables")
@@ -383,7 +374,7 @@ def evaluate_residency(
     adapters: list[Path] | None = None,
     iac_vars: list[Path] | None = None,
     endpoints: list[str] | None = None,
-    schema_path: Path = DEFAULT_SCHEMA_PATH,
+    provider: str | None = None,
     catalog_path: Path = DEFAULT_CATALOG_PATH,
 ) -> tuple[bool, list[str]]:
     catalog = load_region_catalog(catalog_path)
@@ -392,42 +383,54 @@ def evaluate_residency(
     except Exception as exc:
         return False, [f"profile_load_error: {exc}"]
 
-    errors = validate_profile_structure(profile, schema_path=schema_path)
+    errors = validate_profile_structure(profile)
     errors.extend(validate_profile_catalog(profile, catalog))
     if errors:
         return False, errors
 
-    residency = profile["residency"]
-    allowed_regions = {r.strip().lower() for r in residency["allowed_regions"]}
-    allow_local_dev = bool(residency.get("allow_local_dev", False))
-    enforce_endpoints = bool(residency.get("enforce_endpoints", True))
+    residency = profile.get("residency") or {}
+    if not residency.get("enforce", False):
+        return True, []
+
+    allowed_by_provider: dict[str, set[str]] = {
+        prov: {r.strip().lower() for r in regions}
+        for prov, regions in residency["allowed_regions"].items()
+    }
+    all_allowed: set[str] = set().union(*allowed_by_provider.values())
+
+    if provider:
+        if provider not in allowed_by_provider:
+            return False, [
+                f"region_outside_allowlist: provider '{provider}' has no allowed_regions in profile"
+            ]
+        target_allowed = allowed_by_provider[provider]
+    else:
+        target_allowed = all_allowed
 
     for adapter_path in adapters or []:
         errors.extend(
-            check_adapter_file(adapter_path, allowed_regions, catalog, allow_local_dev, enforce_endpoints)
+            check_adapter_file(adapter_path, allowed_by_provider, all_allowed, catalog)
         )
 
     for iac_path in iac_vars or []:
-        errors.extend(
-            check_iac_vars_file(iac_path, allowed_regions, catalog, allow_local_dev, enforce_endpoints)
-        )
+        errors.extend(check_iac_vars_file(iac_path, target_allowed, catalog))
 
-    if enforce_endpoints:
-        for idx, ep in enumerate(endpoints or []):
-            errors.extend(
-                check_endpoint(f"endpoint[{idx}]", ep, allowed_regions, catalog, allow_local_dev)
-            )
+    for idx, ep in enumerate(endpoints or []):
+        errors.extend(check_endpoint(f"endpoint[{idx}]", ep, target_allowed, catalog))
 
     return len(errors) == 0, errors
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Validate compliance-profile.yaml and enforce allowed_regions across adapters, IaC vars, and endpoints."
+        description=(
+            "Validate unified compliance-profile.yaml and enforce residency.allowed_regions "
+            "across adapters, IaC vars, and service endpoints."
+        )
     )
     parser.add_argument("--profile", required=True, type=Path, help="Path to compliance-profile.yaml")
-    parser.add_argument("--schema", type=Path, default=DEFAULT_SCHEMA_PATH, help="Path to JSON Schema")
     parser.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG_PATH, help="Path to region-catalog.json")
+    parser.add_argument("--provider", choices=PROVIDERS, help="Optional provider scope for IaC vars and endpoints")
     parser.add_argument("--adapter", action="append", default=[], type=Path, help="Adapter values YAML file")
     parser.add_argument("--iac-vars", action="append", default=[], type=Path, help="IaC variables file (.json, .yaml, .tf)")
     parser.add_argument("--endpoint", action="append", default=[], help="Service endpoint URL or hostname")
@@ -442,7 +445,7 @@ def main(argv: list[str] | None = None) -> int:
         adapters=args.adapter,
         iac_vars=args.iac_vars,
         endpoints=args.endpoint,
-        schema_path=args.schema,
+        provider=args.provider,
         catalog_path=args.catalog,
     )
 
