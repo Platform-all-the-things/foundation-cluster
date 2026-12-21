@@ -26,6 +26,7 @@ def http_get(url, headers=None, timeout=5.0):
     req = urllib.request.Request(url, headers=headers or {}, method="GET")
     t0 = time.monotonic()
     try:
+        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- test helper; the URL is the in-cluster gateway address given by the test script, never user input
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             body = resp.read().decode("utf-8", errors="replace")
             return resp.status, body, (time.monotonic() - t0) * 1000.0
