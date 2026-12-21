@@ -12,8 +12,13 @@ variable conventions as `iac/modules/managed-postgres`,
 - **Managed PostgreSQL (RDS Multi-AZ):** Private subnets only
   (`publicly_accessible = false`), KMS storage encryption, Secrets
   Manager-managed master password (no static password), IAM DB auth,
-  `rds.force_ssl = 1`, automated backups (>= 7 days), and Multi-AZ + deletion
-  protection mandatory in `production`.
+  `rds.force_ssl = 1`, automated backups (>= 7 days), Multi-AZ + deletion
+  protection mandatory in `production`, and tier-bounded
+  `database_rpo_minutes` / `database_rto_minutes` targets.
+- **Compliance facts output:** Exposes `compliance_facts` matching
+  `scripts/check_compliance.py` (`global.cloud.database.multiZone`,
+  `global.cloud.database.rpoMinutes`, `global.cloud.database.rtoMinutes`,
+  `global.cloud.region`, and `global.cloud.keys`).
 - **Object storage (S3 Object Lock):** Public access fully blocked, versioning
   enabled, KMS SSE with bucket keys, `force_destroy = false`, and Object Lock
   default retention (>= 30 days, `COMPLIANCE` mode mandatory in `production`).
