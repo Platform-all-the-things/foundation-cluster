@@ -19,3 +19,6 @@ jobs:
     # Empty: charts go to ghcr.io/<repository owner>/charts, so a client's copy publishes under its own org.
     with:
       image-namespace: ""
+      # This repository owns platform-service, so it is the one place that publishes the library chart. The service repos stop
+      # vendoring a copy and depend on this package instead.
+      publish-libraries: true
