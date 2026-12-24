@@ -12,6 +12,10 @@ on:
       - scripts/verify-chart-promotion.sh
       - scripts/test-chart-promotion.sh
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}   # a newer push replaces the PR run; main and tag runs always finish
+
 permissions:
   contents: read
 
