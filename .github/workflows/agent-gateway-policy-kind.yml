@@ -2,8 +2,20 @@ name: agent-gateway-policy-kind
 
 on:
   pull_request:
+    paths:
+      - charts/agent-gateway-policy/**
+      - charts/agentgateway/**
+      - charts/agentgateway-crds/**
+      - charts/cloud-adapter/**
+      - tests/agent-gateway-policy/**
+      - scripts/test-agent-gateway-policy-kind.sh
+      - .github/workflows/agent-gateway-policy-kind.yml
   push:
     branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}   # a newer push replaces the PR run; main and tag runs always finish
 
 permissions:
   contents: read

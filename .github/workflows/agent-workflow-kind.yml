@@ -12,6 +12,10 @@ on:
       - tests/agent-workflow/**
       - scripts/test-agent-workflow-kind.sh
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}   # a newer push replaces the PR run; main and tag runs always finish
+
 permissions:
   contents: read
 
