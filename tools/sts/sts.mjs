@@ -14,8 +14,10 @@ export class ExchangeError extends Error {
 
 function parseJwt(token) {
   const parts = String(token || "").split(".");
-  if (parts.length !== 3) throw new ExchangeError("invalid_request", "subject_token is not a JWT");
-  try { return { header: JSON.parse(unb64u(parts[0])), claims: JSON.parse(unb64u(parts[1])), signed: `${parts[0]}.${parts[1]}`, sig: unb64u(parts[2]) }; }
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) throw new ExchangeError("invalid_request", "subject_token is not a JWT");
+  const sig = unb64u(parts[2]);
+  if (b64u(sig) !== parts[2]) throw new ExchangeError("invalid_grant", "bad signature");
+  try { return { header: JSON.parse(unb64u(parts[0])), claims: JSON.parse(unb64u(parts[1])), signed: `${parts[0]}.${parts[1]}`, sig }; }
   catch { throw new ExchangeError("invalid_request", "subject_token is not a JWT"); }
 }
 
