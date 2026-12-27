@@ -26,6 +26,7 @@ function verifySignature(jwt, jwks) {
   if (!alg) throw new ExchangeError("invalid_grant", `unsupported signing algorithm ${jwt.header.alg}`);
   const jwk = (jwks.keys || []).find((k) => k.kid === jwt.header.kid && (!k.use || k.use === "jwt-svid"));
   if (!jwk) throw new ExchangeError("invalid_grant", "the token is not signed by a key of this trust domain");
+  if (jwk.alg && jwk.alg !== jwt.header.alg) throw new ExchangeError("invalid_grant", "token algorithm does not match signing key");
   const v = createVerify(alg.hash); v.update(jwt.signed);
   const key = createPublicKey({ key: jwk, format: "jwk" });
   const opts = alg.dsa ? { key, dsaEncoding: alg.dsa } : jwt.header.alg === "PS256" ? { key, padding: 6 } : key;
@@ -48,8 +49,11 @@ export function createSts({ policy, jwks, signingKey, now = () => Math.floor(Dat
       try { jwt = parseJwt(form.subject_token); verifySignature(jwt, jwks()); }
       catch (e) { if (e instanceof ExchangeError) deny(e.error, e.message); throw e; }
       const c = jwt.claims, t = now();
-      if (typeof c.exp !== "number" || c.exp <= t) deny("invalid_grant", "the subject token has expired");
-      if (typeof c.nbf === "number" && c.nbf > t + 30) deny("invalid_grant", "the subject token is not valid yet");
+      if (typeof c.exp !== "number" || !Number.isFinite(c.exp) || c.exp <= t) deny("invalid_grant", "the subject token has expired");
+      if (c.nbf !== undefined && (typeof c.nbf !== "number" || !Number.isFinite(c.nbf) || c.nbf > t + 30)) deny("invalid_grant", "the subject token is not valid yet");
+      if (c.iss !== undefined && (typeof c.iss !== "string" || (!c.iss.startsWith(`https://`) && !c.iss.startsWith(`spiffe://${policy.trustDomain}`)))) {
+        deny("invalid_grant", "the subject token issuer is invalid");
+      }
       const aud = Array.isArray(c.aud) ? c.aud : [c.aud];
       if (!aud.includes(policy.audience)) deny("invalid_grant", "the subject token was not issued for this exchange service");
       const sub = String(c.sub || "");
@@ -62,7 +66,8 @@ export function createSts({ policy, jwks, signingKey, now = () => Math.floor(Dat
       const granted = asked.length ? asked : scopes;
       const extra = granted.filter((s) => !scopes.includes(s));
       if (extra.length) deny("invalid_scope", `scopes not granted: ${extra.join(" ")}`, { sub, target });
-      const claims = { iss: `spiffe://${policy.trustDomain}/sts`, sub, aud: target, scope: granted.join(" "), iat: t, exp: t + ttl, act: { sub } };
+      const act = c.act && typeof c.act === "object" ? { sub, act: c.act } : { sub };
+      const claims = { iss: `spiffe://${policy.trustDomain}/sts`, sub, aud: target, scope: granted.join(" "), iat: t, exp: t + ttl, act };
       const head = b64u(JSON.stringify({ alg: "HS256", typ: "JWT" })), body = b64u(JSON.stringify(claims));
       const sig = createHmac("sha256", signingKey).update(`${head}.${body}`).digest("base64url");
       audit({ outcome: "issued", sub, target, scope: claims.scope });
@@ -72,14 +77,21 @@ export function createSts({ policy, jwks, signingKey, now = () => Math.floor(Dat
 }
 
 // For the target service: verify a token this STS issued.
-export function verifyIssued(token, { signingKey, audience, now = () => Math.floor(Date.now() / 1000) }) {
-  const [h, b, s] = String(token).split(".");
-  if (!h || !b || !s) throw new Error("not a token");
+export function verifyIssued(token, { signingKey, audience, issuer, now = () => Math.floor(Date.now() / 1000) }) {
+  const parts = String(token || "").split(".");
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) throw new Error("not a token");
+  const [h, b, s] = parts;
+  let header;
+  try { header = JSON.parse(unb64u(h)); } catch { throw new Error("not a token"); }
+  if (header?.alg !== "HS256") throw new Error("unsupported signing algorithm");
   const want = createHmac("sha256", signingKey).update(`${h}.${b}`).digest();
   const got = unb64u(s);
   if (want.length !== got.length || !timingSafeEqual(want, got)) throw new Error("bad signature");
   const c = JSON.parse(unb64u(b));
+  if (issuer && c.iss !== issuer) throw new Error("wrong issuer");
   if (c.aud !== audience) throw new Error("wrong audience");
-  if (c.exp <= now()) throw new Error("expired");
+  const t = now();
+  if (typeof c.exp !== "number" || !Number.isFinite(c.exp) || c.exp <= t) throw new Error("expired");
+  if (c.nbf !== undefined && (typeof c.nbf !== "number" || !Number.isFinite(c.nbf) || c.nbf > t + 30)) throw new Error("not valid yet");
   return c;
 }

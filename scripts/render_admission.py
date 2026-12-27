@@ -92,11 +92,11 @@ def kyverno(args):
         "    - name: signed-and-attested", "      match:", "        any:", "          - resources:", "              kinds: [Pod]",
         "              namespaceSelector:", "                matchLabels:", "                  image-signature: enforce",
         "      verifyImages:",
-        f"        - imageReferences: [\"{governed}/*\"]", "          mutateDigest: false", "          verifyDigest: false", "          required: true",
+        f"        - imageReferences: [\"{governed}/*\"]", "          mutateDigest: false", "          verifyDigest: true", "          required: true",
         "          attestors:", "            - entries:", ind(16),
     ]
     if types:
-        out += [f"        - imageReferences: [\"{governed}/*\"]", "          mutateDigest: false", "          verifyDigest: false", "          required: true", "          attestations:"]
+        out += [f"        - imageReferences: [\"{governed}/*\"]", "          mutateDigest: false", "          verifyDigest: true", "          required: true", "          attestations:"]
         for t in types:
             out += [f"            - type: {t}", "              attestors:", "                - entries:", ind(20)]
     print("\n".join(out))

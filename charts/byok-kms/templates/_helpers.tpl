@@ -75,6 +75,9 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- if and (eq .Values.global.environment "production") (not .Values.byok.enabled) -}}
 {{- fail "production environment requires byok.enabled=true" -}}
 {{- end -}}
+{{- if and (ne .Values.global.environment "local") (or (eq .Values.byok.provider "local") .Values.localKms.enabled) -}}
+{{- fail "byok.provider=local and localKms.enabled=true are forbidden outside local" -}}
+{{- end -}}
 {{- if .Values.byok.enabled -}}
   {{- $pattern := include "byok-kms.keyRefPattern" . -}}
   {{- $targets := dict "postgresStorage" .Values.byok.keys.postgresStorage "objectStorage" .Values.byok.keys.objectStorage "secrets" .Values.byok.keys.secrets -}}

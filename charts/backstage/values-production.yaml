@@ -1,3 +1,6 @@
 global:
   environment: production
 replicaCount: 2
+backstage:
+  disableDefaultAuthPolicy: false
+  baseUrl: "https://backstage.prod.invalid"

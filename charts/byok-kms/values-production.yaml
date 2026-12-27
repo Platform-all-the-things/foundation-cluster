@@ -3,16 +3,16 @@ global:
 replicaCount: 2
 byok:
   enabled: true
-  provider: local
+  provider: gcp
   keys:
     postgresStorage:
-      keyRef: "kms://client-northwind/postgres-storage"
+      keyRef: "projects/client-northwind/locations/asia-southeast1/keyRings/platform/cryptoKeys/postgres-storage"
       rotationPeriod: "90d"
     objectStorage:
-      keyRef: "kms://client-northwind/object-storage"
+      keyRef: "projects/client-northwind/locations/asia-southeast1/keyRings/platform/cryptoKeys/object-storage"
       rotationPeriod: "90d"
     secrets:
-      keyRef: "kms://client-northwind/secrets"
+      keyRef: "projects/client-northwind/locations/asia-southeast1/keyRings/platform/cryptoKeys/secrets"
       rotationPeriod: "90d"
 localKms:
   enabled: false
