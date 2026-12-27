@@ -80,7 +80,9 @@ kubectl label ns "$NS" pod-security.kubernetes.io/enforce=restricted --overwrite
 helm upgrade --install byok-kms charts/byok-kms \
   -n "$NS" \
   -f adapters/local/values.yaml \
-  -f charts/byok-kms/values-staging.yaml \
+  -f charts/byok-kms/values-local.yaml \
+  --set global.environment=local \
+  --set byok.provider=local \
   --set localKms.enabled=true \
   --set byok.keys.postgresStorage.keyRef="$PG_KEY" \
   --set byok.keys.objectStorage.keyRef="$OBJ_KEY" \

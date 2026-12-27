@@ -14,6 +14,8 @@ metadata:
     pod-security.kubernetes.io/enforce-version: {{ $root.Values.podSecurity.version }}
     pod-security.kubernetes.io/warn: {{ $root.Values.podSecurity.level }}
     pod-security.kubernetes.io/audit: {{ $root.Values.podSecurity.level }}
+    image-policy: {{ .imagePolicy | default "enforce" }}
+    image-signature: {{ .imageSignature | default "enforce" }}
   annotations:
     helm.sh/resource-policy: keep
 {{- end }}

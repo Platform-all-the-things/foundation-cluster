@@ -26,11 +26,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Platform-all-the-things/release-hold-desk-backend
+          ref: 0c69e0f0c43c5f5276f0d728f098c0b74c30a270
           path: .backend
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Platform-all-the-things/release-hold-desk-deploy
+          ref: 597cde633d9339b49c039de9cca38a2723fb0e98
           path: .deploy
           persist-credentials: false
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0

@@ -1,3 +1,11 @@
+{{- if ne .Values.global.environment "local" -}}
+  {{- if .Values.backstage.disableDefaultAuthPolicy -}}
+    {{- fail "backstage.disableDefaultAuthPolicy=true is forbidden outside local" -}}
+  {{- end -}}
+  {{- if hasPrefix "http://" (toString .Values.backstage.baseUrl) -}}
+    {{- fail "backstage.baseUrl must use https:// outside local" -}}
+  {{- end -}}
+{{- end -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -15,7 +23,7 @@ data:
       baseUrl: {{ .Values.backstage.baseUrl | quote }}
       listen:
         port: {{ .Values.containerPort }}
-      {{- if .Values.backstage.disableDefaultAuthPolicy }}
+      {{- if and (eq .Values.global.environment "local") .Values.backstage.disableDefaultAuthPolicy }}
       auth:
         dangerouslyDisableDefaultAuthPolicy: true
       {{- end }}
@@ -24,12 +32,17 @@ data:
         connection: ':memory:'
       reading:
         allow: []
+    {{- if eq .Values.global.environment "local" }}
     auth:
       providers:
         guest:
           dangerouslyAllowOutsideDevelopment: true
     permission:
       enabled: false
+    {{- else }}
+    permission:
+      enabled: true
+    {{- end }}
     catalog:
       rules:
         - allow: [Component, System, API, Resource, Location, Domain, Group, User, Template]

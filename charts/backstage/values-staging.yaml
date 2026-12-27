@@ -1,3 +1,6 @@
 global:
   environment: staging
 replicaCount: 1
+backstage:
+  disableDefaultAuthPolicy: false
+  baseUrl: "https://backstage.staging.invalid"

@@ -32,8 +32,25 @@ PY
 fail=0
 while IFS=$'\t' read -r name kind chart version digest namespace url sha256 file values group repo secretsets; do
   sets=(); if [ "$secretsets" != "-" ]; then
+    sec_file="$TMP/secret-vals-${name}.yaml"
+    (umask 077; : > "$sec_file")
     if [ "$cmd" = install ]; then
-      while IFS=$'\t' read -r path ns sec key; do sets+=(--set-string "$path=$(kubectl get secret "$sec" -n "$ns" -o jsonpath="{.data.$key}" | base64 -d)"); done < <(printf '%s' "$secretsets" | python3 -c 'import json,sys; [print("\t".join([x["path"], x["namespace"], x["secret"], x["key"]])) for x in json.load(sys.stdin)["secrets"]]')
+      while IFS=$'\t' read -r path ns sec key; do
+        val="$(kubectl get secret "$sec" -n "$ns" -o jsonpath="{.data.$key}" | base64 -d)"
+        PATH_KEY="$path" VAL_STR="$val" python3 - "$sec_file" <<'PY'
+import json, os, sys
+p = sys.argv[1]
+data = json.load(open(p)) if os.path.getsize(p) else {}
+cur = data
+parts = os.environ["PATH_KEY"].split(".")
+for k in parts[:-1]:
+    cur = cur.setdefault(k, {})
+cur[parts[-1]] = os.environ["VAL_STR"]
+with open(p, "w", encoding="utf-8") as fh:
+    json.dump(data, fh)
+PY
+      done < <(printf '%s' "$secretsets" | python3 -c 'import json,sys; [print("\t".join([x["path"], x["namespace"], x["secret"], x["key"]])) for x in json.load(sys.stdin)["secrets"]]')
+      sets=(-f "$sec_file")
     else
       while IFS= read -r kv; do sets+=(--set-string "$kv"); done < <(printf '%s' "$secretsets" | python3 -c 'import json,sys; [print(x) for x in json.load(sys.stdin)["render"]]')
     fi

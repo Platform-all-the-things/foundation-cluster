@@ -14,9 +14,9 @@ permissions:
 
 jobs:
   charts:
-    uses: Platform-all-the-things/governance-org/.github/workflows/helm-chart-ci.yml@main
+    uses: Platform-all-the-things/governance-org/.github/workflows/helm-chart-ci.yml@7ea75558dd65033df3e470bb151c9920c6652750
     with:
-      governance-ref: main
+      governance-ref: 7ea75558dd65033df3e470bb151c9920c6652750
       adapters-path: adapters
       kind-install: true
       extra-check: scripts/guard-checks.sh
@@ -40,9 +40,9 @@ jobs:
 
   # The same charts, another client: owner and namespaces come from the sample client config, not from the core.
   charts-sample-client:
-    uses: Platform-all-the-things/governance-org/.github/workflows/helm-chart-ci.yml@main
+    uses: Platform-all-the-things/governance-org/.github/workflows/helm-chart-ci.yml@7ea75558dd65033df3e470bb151c9920c6652750
     with:
-      governance-ref: main
+      governance-ref: 7ea75558dd65033df3e470bb151c9920c6652750
       adapters-path: clients/sample/adapters
       providers: local gke
       kind-install: false
@@ -59,6 +59,7 @@ jobs:
       - name: Install kind (arm64)
         run: |
           curl -fsSLo "$RUNNER_TEMP/kind-bin" https://kind.sigs.k8s.io/dl/v0.30.0/kind-linux-arm64
+          echo "7ea2de9d2d190022ed4a8a4e3ac0636c8a455e460b9a13ccf19f15d07f4f00eb  $RUNNER_TEMP/kind-bin" | sha256sum -c -
           sudo install -m 0755 "$RUNNER_TEMP/kind-bin" /usr/local/bin/kind
       - name: Create kind cluster
         run: kind create cluster --name chart-ci-arm64 --config kind/kind-config.yaml --wait 120s
@@ -148,6 +149,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Platform-all-the-things/governance-org
+          ref: 7ea75558dd65033df3e470bb151c9920c6652750
           path: .governance
           persist-credentials: false
       - name: Forbidden terms, secret scan, licence
